@@ -133,7 +133,8 @@ export default function Review() {
   // being looked at — switching shots shouldn't drag a half-typed note
   // from the last one along with it.
   useEffect(() => {
-    setSupNote(current?.task.supNote ?? "");
+    // This version's own note — never one left on an earlier version.
+    setSupNote(current ? versionNotes(current.task, current.task.version ?? null).supNote ?? "" : "");
     setArtistNoteOpen(false);
   }, [current?.task.id]);
 

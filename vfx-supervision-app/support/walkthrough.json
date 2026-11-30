@@ -172,7 +172,7 @@
         {
           "id": "artist-viewer",
           "title": "Read feedback in the Shot Viewer",
-          "body": "**Shot Viewer** plays submissions alongside any **supe notes** and frame annotations. It covers every shot you have a task on: every task, every version, and the plate. Use **Sort by** and **Show** the same way as in Review & Dailies: **All shots**, **One shot** (then pick a task and version), or **One task** (e.g. Compositing, or **Plates**). Older versions show **Not the latest**.\n\nKeys: **space** play/pause, **← / →** step a frame, **[ / ]** jump between annotated frames, **F** full screen.",
+          "body": "**Shot Viewer** plays submissions alongside any **supe notes** and frame annotations. It covers every shot you have a task on: every task, every version, and the plate. Use **Sort by** and **Show** the same way as in Review & Dailies: **All shots**, **One shot** (then pick a task and version), or **One task** (e.g. Compositing, or **Plates**). Older versions show **Not the latest**.\n\nUnder the player you'll see that version's **supe notes** and any **client notes** (with **Show their marks** to put the client's drawings on the picture). Notes stay on the version they were left on, so a new submission starts clean. You only see a shot's notes while you still have an open task on it; once your work on the shot is **Final**, they're hidden.\n\nKeys: **space** play/pause, **← / →** step a frame, **[ / ]** jump between annotated frames, **F** full screen.",
           "route": "/artist-review",
           "routeLabel": "Open Shot Viewer"
         },

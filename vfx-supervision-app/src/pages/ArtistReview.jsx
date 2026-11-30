@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import AnnotatedPlayer from "../components/AnnotatedPlayer.jsx";
 import BrowseControls from "../components/BrowseControls.jsx";
+import ClientFeedbackEntry from "../components/ClientFeedback.jsx";
 import FolderStatusBanner from "../components/FolderStatusBanner.jsx";
 import ViewSelect from "../components/ViewSelect.jsx";
 import { isRevision, taskStatusInfo } from "../data/taskStatus.js";
 import { useCurrentArtist } from "../lib/currentArtist.js";
+import { useRole } from "../lib/role.js";
 import { formatVersion } from "../lib/fsAccess.js";
 import { scopedKey, useActiveProject } from "../lib/projects.js";
 import {
@@ -109,6 +111,10 @@ export default function ArtistReview() {
   useEffect(() => setView(urlView), [entry?.task.id, urlView]);
   const viewingPlate = view === "plate";
   const viewingOld = typeof view === "number";
+  // Whose client marks are on the player (null = the supervisor's own).
+  const [clientMarksId, setClientMarksId] = useState(null);
+  useEffect(() => setClientMarksId(null), [entry?.task.id, view]);
+  const { can } = useRole();
 
   const resetPick = () => setSearchParams({});
   const currentKey = entry ? entryKeyFor(entry.task, entry.shot, view) : "";
@@ -171,18 +177,59 @@ export default function ArtistReview() {
   const { shot, task } = entry;
   const status = taskStatusInfo(task.status);
   const shownVersion = viewingOld ? view : task.version ?? null;
+  // A shot's notes (supe notes, the supervisor's marks, the client's notes)
+  // are for whoever still has work on it: anyone on the studio side, or an
+  // artist with an open task on the shot. Once every one of the artist's
+  // tasks on it is internally Final, they're hidden. Notes always belong to
+  // the version they were left on.
+  const notesVisible =
+    can("studio") ||
+    !currentArtist ||
+    shot.tasks.some((t) => hasAssignee(t, currentArtist.name) && t.status !== "final");
+  // The client's feedback, copied onto the task by the supervisors' sync.
+  const clientRows = viewingPlate || !notesVisible ? [] : task.clientFeedback?.[shownVersion] ?? [];
+  const clientMarks = clientRows.find((f) => f.id === clientMarksId) ?? null;
   // Only the marks drawn on the version that's actually being shown.
-  const annotations = viewingPlate ? [] : (task.annotations ?? []).filter((a) => a.version === shownVersion);
+  const annotations =
+    viewingPlate || !notesVisible
+      ? []
+      : clientMarks
+        ? clientMarks.annotations ?? []
+        : (task.annotations ?? []).filter((a) => a.version === shownVersion);
   const notesFor = versionNotes(task, shownVersion);
+  const versionTag = viewingOld ? ` — ${formatVersion(shownVersion)}` : "";
 
-  const supeNotes = viewingPlate ? null : (
+  const supeNotes = viewingPlate ? null : !notesVisible ? (
     <div className="artist-review-supe">
-      <span className="label">Supe notes{viewingOld ? ` — ${formatVersion(shownVersion)}` : ""}</span>
-      <div className={`artist-review-supe-text${notesFor.supNote ? "" : " is-empty"}`}>
-        {notesFor.supNote ||
-          (viewingOld ? "No supe notes were saved on this version." : "No supe notes on this submission yet.")}
-      </div>
+      <span className="label">Notes</span>
+      <div className="artist-review-supe-text is-empty">Your work on this shot is final, so its notes are hidden.</div>
     </div>
+  ) : (
+    <>
+      <div className="artist-review-supe">
+        <span className="label">Supe notes{versionTag}</span>
+        <div className={`artist-review-supe-text${notesFor.supNote ? "" : " is-empty"}`}>
+          {notesFor.supNote ||
+            (viewingOld ? "No supe notes were saved on this version." : "No supe notes on this submission yet.")}
+        </div>
+      </div>
+      {clientRows.length > 0 && (
+        <div className="card review-client-feedback cfb-group artist-review-client">
+          <span className="label">Client notes{versionTag}</span>
+          {clientMarks && (
+            <span className="review-client-marks-note">Showing {clientMarks.reviewer_name}'s marks.</span>
+          )}
+          {clientRows.map((f) => (
+            <ClientFeedbackEntry
+              key={f.id}
+              feedback={f}
+              marksShown={clientMarksId === f.id}
+              onToggleMarks={() => setClientMarksId((id) => (id === f.id ? null : f.id))}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
   const playerSrc = viewingPlate ? plateUrl : videoUrl;
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import FolderStatusBanner from "../components/FolderStatusBanner.jsx";
 import { isRevision, withStatus } from "../data/taskStatus.js";
+import { historyKeepingSupNote } from "../lib/versionNotes.js";
 import { useCurrentArtist } from "../lib/currentArtist.js";
 import { generateReviewProxy, generateSequenceReviewProxy, isProxyableFrame } from "../lib/ffmpeg.js";
 import { buildTaskReviewPath, buildTaskUploadPath, padScene } from "../lib/folderPath.js";
@@ -504,11 +505,15 @@ export default function Upload() {
                       version: sessionVersion,
                       // One entry per version; an overwrite replaces its
                       // version's entry rather than adding a second one.
+                      // The outgoing version keeps its supe notes; this
+                      // one starts with none (they're added in Review).
                       versionHistory: [
-                        ...(t.versionHistory ?? []).filter((v) => v.version !== sessionVersion),
+                        ...historyKeepingSupNote(t).filter((v) => v.version !== sessionVersion),
                         { version: sessionVersion, submittedAt: new Date().toISOString(), note: note.trim() || undefined },
                       ].sort((a, b) => a.version - b.version),
                       versionNote: note.trim() || undefined,
+                      supNote: undefined,
+                      supNoteVersion: undefined,
                       // Keep the previous proxy if no new one was made (e.g.
                       // a stray-files-only upload) — unless it was just
                       // deleted by the overwrite.

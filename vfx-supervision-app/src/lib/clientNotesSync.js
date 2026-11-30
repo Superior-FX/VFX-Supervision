@@ -9,6 +9,10 @@ import * as sharedStore from "./sharedStore.js";
 // gave notes on can't be sent again or delivered by mistake. When they click
 // Approved (and nobody left notes), it moves to Client Approved.
 //
+// It also copies each task's client feedback onto the task itself
+// (task.clientFeedback = { [version]: [row] }), so the Shot Viewer can show
+// it to artists: only supervisor roles can read review_feedback directly.
+//
 // Rules:
 // - Only notes on the task's current version count, and only ones that
 //   aren't a plain Approved: changes requested, a comment/drawing with no
@@ -32,11 +36,40 @@ const isClientNote = (f) => hasContent(f) && (f.decision !== "approved" || appro
 const isApproval = (f) => f.decision === "approved" && !approvedWithNotes(f);
 const noteTime = (f) => f.updated_at || f.created_at || "";
 
+// The copy kept on a task: its client feedback grouped by version, oldest
+// reviewer first; undefined when there's none.
+const mirrorRow = (f) => ({
+  id: f.id,
+  shot_code: f.shot_code,
+  task_type: f.task_type,
+  version: Number(f.version),
+  reviewer_name: f.reviewer_name || "Client",
+  decision: f.decision ?? null,
+  comment: f.comment ?? "",
+  annotations: f.annotations ?? [],
+  updated_at: f.updated_at || f.created_at || null,
+});
+
+function mirrorFor(shot, task, rows) {
+  const byVersion = {};
+  for (const f of rows) {
+    if (f.shot_code !== shot.shotCode || f.task_type !== task.type) continue;
+    const v = Number(f.version);
+    if (!Number.isFinite(v)) continue;
+    (byVersion[v] ??= []).push(mirrorRow(f));
+  }
+  for (const list of Object.values(byVersion)) list.sort((a, b) => (a.updated_at ?? "").localeCompare(b.updated_at ?? ""));
+  return Object.keys(byVersion).length ? byVersion : undefined;
+}
+
+const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 // Returns the same array if nothing changes.
 export function applyClientNotes(shots, feedback) {
-  const notes = feedback.filter(isClientNote);
-  const approvals = feedback.filter(isApproval);
-  if ((!notes.length && !approvals.length) || !shots.length) return shots;
+  if (!shots.length) return shots;
+  const content = feedback.filter(hasContent);
+  const notes = content.filter(isClientNote);
+  const approvals = content.filter(isApproval);
   const onVersion = (list, shot, task) =>
     list.filter(
       (f) => f.shot_code === shot.shotCode && f.task_type === task.type && Number(f.version) === Number(task.version)
@@ -50,23 +83,28 @@ export function applyClientNotes(shots, feedback) {
   let changed = false;
   const next = shots.map((shot) => {
     let shotChanged = false;
-    const tasks = shot.tasks.map((task) => {
-      if (task.version == null) return task;
-      const latestNote = onVersion(notes, shot, task).map(noteTime).sort().pop();
-      if (FLIP_FROM.has(task.status) && latestNote !== undefined && isNewer(latestNote, task)) {
-        shotChanged = true;
-        return withStatus(task, "client_notes");
+    const tasks = shot.tasks.map((original) => {
+      let task = original;
+      if (task.version != null) {
+        const latestNote = onVersion(notes, shot, task).map(noteTime).sort().pop();
+        const latestApproval = onVersion(approvals, shot, task).map(noteTime).sort().pop();
+        if (FLIP_FROM.has(task.status) && latestNote !== undefined && isNewer(latestNote, task)) {
+          task = withStatus(task, "client_notes");
+        } else if (
+          APPROVE_FROM.has(task.status) &&
+          latestApproval !== undefined &&
+          isNewer(latestApproval, task) &&
+          !(latestNote !== undefined && isNewer(latestNote, task))
+        ) {
+          task = withStatus(task, "client_approved");
+        }
       }
-      const latestApproval = onVersion(approvals, shot, task).map(noteTime).sort().pop();
-      if (
-        APPROVE_FROM.has(task.status) &&
-        latestApproval !== undefined &&
-        isNewer(latestApproval, task) &&
-        !(latestNote !== undefined && isNewer(latestNote, task))
-      ) {
-        shotChanged = true;
-        return withStatus(task, "client_approved");
+      const mirror = mirrorFor(shot, task, content);
+      if (!sameJson(task.clientFeedback, mirror)) {
+        const { clientFeedback: _old, ...rest } = task;
+        task = mirror ? { ...rest, clientFeedback: mirror } : rest;
       }
+      if (task !== original) shotChanged = true;
       return task;
     });
     if (!shotChanged) return shot;
@@ -85,9 +123,10 @@ export function useClientNotesSync(project, enabled) {
     const key = scopedKey("vfx-supe-post-reports", project.id);
     let cancelled = false;
     let feedback = [];
+    let loaded = false;
 
     const apply = () => {
-      if (cancelled || !feedback.length) return;
+      if (cancelled || !loaded) return;
       const shots = sharedStore.read(key);
       const next = applyClientNotes(shots, feedback);
       if (next !== shots) sharedStore.write(key, next);
@@ -95,6 +134,7 @@ export function useClientNotesSync(project, enabled) {
     const refresh = async () => {
       try {
         feedback = await loadProjectFeedback(project.id);
+        loaded = true;
         apply();
       } catch {
         // Feedback table missing or unreadable: nothing to flag.
