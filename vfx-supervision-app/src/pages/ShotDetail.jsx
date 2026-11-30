@@ -85,7 +85,7 @@ export default function ShotDetail() {
           version: v,
           submittedAt,
           label: `${task.type} ${formatVersion(v)}${v === task.version ? " — latest" : ""}${
-            submittedAt ? ` — ${new Date(submittedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""
+            submittedAt ? ` — ${new Date(submittedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""
           }`,
         });
       }

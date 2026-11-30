@@ -37,7 +37,7 @@ export function submittedAt(task, version = task.version) {
 
 export function formatSubmitted(iso) {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 // The choices for Sort by's second dropdown, from what's actually listed.

@@ -13,6 +13,7 @@ import {
   unnotedText,
 } from "../../lib/shotNotes.js";
 import { formatVersion } from "../../lib/fsAccess.js";
+import { formatFeedbackDate } from "../../lib/reviewFeedback.js";
 import { assigneesLabel, getAssignees } from "../../lib/taskAssignees.js";
 import "./ShotSpreadsheet.css";
 
@@ -265,14 +266,18 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
                       {submittedVersions(shot).map((v) => {
                         const status = taskStatusInfo(v.task.status);
                         return (
-                          <span
-                            key={v.task.id}
-                            className={`pill${status.tone ? ` pill-${status.tone}` : ""} sheet-version-pill${v.task.reviewFile ? " sheet-viewer-link" : ""}`}
-                            title={`${v.task.type} ${v.version}: ${status.label}`}
-                            {...viewerLink(v.task)}
-                          >
-                            {v.task.type} · {v.version}
-                          </span>
+                          <div key={v.task.id} className="sheet-version">
+                            <span
+                              className={`pill${status.tone ? ` pill-${status.tone}` : ""} sheet-version-pill${v.task.reviewFile ? " sheet-viewer-link" : ""}`}
+                              title={`${v.task.type} ${v.version}: ${status.label}`}
+                              {...viewerLink(v.task)}
+                            >
+                              {v.task.type} · {v.version}
+                            </span>
+                            {v.submittedAt && (
+                              <span className="sheet-version-time">{formatFeedbackDate(v.submittedAt)}</span>
+                            )}
+                          </div>
                         );
                       })}
                       {submittedVersions(shot).length === 0 && <span className="sheet-static">—</span>}

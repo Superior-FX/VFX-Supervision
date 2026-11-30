@@ -242,6 +242,19 @@
   align-self: flex-start;
 }
 
+.sheet-version {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.sheet-version-time {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .sheet-version-pill.sheet-viewer-link:hover {
   filter: brightness(1.2);
 }

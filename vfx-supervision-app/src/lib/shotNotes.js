@@ -8,9 +8,17 @@ import { versionNotes } from "./versionNotes.js";
 // (supe) notes on it. Client notes stay up until the client leaves notes on
 // a newer version; anything older is kept for looking back (olderClientNotes).
 
-// [{ task, version: "v003" }] for every task that has been submitted.
+// [{ task, version: "v003", submittedAt }] for every task that has been
+// submitted. submittedAt is null for versions from before Upload Shot
+// recorded it.
 export function submittedVersions(shot) {
-  return shot.tasks.filter((t) => t.version != null).map((task) => ({ task, version: formatVersion(task.version) }));
+  return shot.tasks
+    .filter((t) => t.version != null)
+    .map((task) => ({
+      task,
+      version: formatVersion(task.version),
+      submittedAt: versionNotes(task, task.version).submittedAt,
+    }));
 }
 
 // The most urgent status among the submitted tasks — what the Submitted
@@ -120,7 +128,7 @@ export function internalNotes(shot) {
 // Plain-text versions for the spreadsheet export.
 export const submittedVersionsText = (shot) =>
   submittedVersions(shot)
-    .map((v) => `${v.task.type}: ${v.version}`)
+    .map((v) => `${v.task.type}: ${v.version}${v.submittedAt ? ` (${formatFeedbackDate(v.submittedAt)})` : ""}`)
     .join("; ");
 
 // "Drawing with no note on frame 0012" (+ "assumed a mistake" on an Approved).
