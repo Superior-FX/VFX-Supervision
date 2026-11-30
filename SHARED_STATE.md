@@ -88,3 +88,9 @@ run `git config core.hooksPath .githooks` from the repo root.
 - 2026-11-26T01:28:04-06:00 — **Will Cox** (Atom-Smasher) — `9a4582d` Retrigger Vercel deploy (0a7479d was not picked up)
 - 2026-11-26T01:44:08-06:00 — **Will Cox** (Atom-Smasher) — `aa0e7b2` SHARED_STATE: log ee49404 through 9a4582d
 - 2026-11-26T02:15:25-06:00 — **Will Cox** (Atom-Smasher) — `b14276d` Keep client notes until the client comments on a newer version; show older revisions' notes
+- 2026-11-26T02:17:58-06:00 — **Will Cox** (Atom-Smasher) — `30e4beb` SHARED_STATE: log aa0e7b2 through b14276d
+- 2026-11-29T22:35:47-06:00 — **Will Cox** (Atom-Smasher) — `e10c67e` Add Client Notes status, set automatically when the client leaves notes on the submitted version
+- 2026-11-29T23:29:56-06:00 — **Will Cox** (Atom-Smasher) — `4e3ffcf` Client Approved + Pending DI Approval (builds submissions/<shot>/ folder); Approved-with-notes counts as Client Notes; Sort by + Show pickers in Review & Dailies and Shot Viewer
+- 2026-11-29T23:55:13-06:00 — **Will Cox** (Atom-Smasher) — `6dad1de` Shot Viewer: client notes per version, notes hidden once the artist's work on the shot is Final; supe notes stay on their own version
+- 2026-11-30T00:37:38-06:00 — **Will Cox** (Atom-Smasher) — `b0e687d` Bulk Assign in Post Reports; version pills match Tasks + green Client Approved; grey addressed Changes requested; client note timestamps; unnoted drawings don't undo an approval
+- 2026-11-30T00:50:33-06:00 — **Will Cox** (Atom-Smasher) — `45fad16` Move auto Client Notes back to Client Approved when nothing on the version counts as notes any more
