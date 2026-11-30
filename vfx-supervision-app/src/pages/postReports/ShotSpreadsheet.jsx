@@ -9,6 +9,7 @@ import {
   internalNotes,
   olderClientNotes,
   submittedVersions,
+  formatNumericDate,
   taskSupNote,
   unnotedText,
 } from "../../lib/shotNotes.js";
@@ -278,11 +279,7 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
                               <span className="sheet-version-time">
                                 {formatFeedbackDate(v.submittedAt)}
                                 <br />
-                                {new Date(v.submittedAt).toLocaleDateString("en-US", {
-                                  month: "2-digit",
-                                  day: "2-digit",
-                                  year: "numeric",
-                                })}
+                                {formatNumericDate(v.submittedAt)}
                               </span>
                             )}
                           </div>

@@ -125,10 +125,19 @@ export function internalNotes(shot) {
     .filter((n) => n.note);
 }
 
+// "11/30/2026" — the numeric date shown under a submitted version's time.
+export const formatNumericDate = (iso) =>
+  new Date(iso).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
+
 // Plain-text versions for the spreadsheet export.
 export const submittedVersionsText = (shot) =>
   submittedVersions(shot)
-    .map((v) => `${v.task.type}: ${v.version}${v.submittedAt ? ` (${formatFeedbackDate(v.submittedAt)})` : ""}`)
+    .map(
+      (v) =>
+        `${v.task.type}: ${v.version}${
+          v.submittedAt ? ` (${formatFeedbackDate(v.submittedAt)} — ${formatNumericDate(v.submittedAt)})` : ""
+        }`
+    )
     .join("; ");
 
 // "Drawing with no note on frame 0012" (+ "assumed a mistake" on an Approved).
