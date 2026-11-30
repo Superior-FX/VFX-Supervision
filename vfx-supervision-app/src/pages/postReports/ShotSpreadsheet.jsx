@@ -275,7 +275,15 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
                               {v.task.type} · {v.version}
                             </span>
                             {v.submittedAt && (
-                              <span className="sheet-version-time">{formatFeedbackDate(v.submittedAt)}</span>
+                              <span className="sheet-version-time">
+                                {formatFeedbackDate(v.submittedAt)}
+                                <br />
+                                {new Date(v.submittedAt).toLocaleDateString("en-US", {
+                                  month: "2-digit",
+                                  day: "2-digit",
+                                  year: "numeric",
+                                })}
+                              </span>
                             )}
                           </div>
                         );
