@@ -36,6 +36,7 @@ import { BRAND } from "../lib/brandColors.js";
 import ArtistDirectory, { artistDepartments } from "./postReports/ArtistDirectory.jsx";
 import FootageIngest from "./postReports/FootageIngest.jsx";
 import ShotSpreadsheet from "./postReports/ShotSpreadsheet.jsx";
+import BulkAssign from "./postReports/BulkAssign.jsx";
 import { hasContent, loadProjectFeedback } from "../lib/reviewFeedback.js";
 import { STATUS_FILLS, clientNotesText, internalNotesText, submittedStatus, submittedVersionsText } from "../lib/shotNotes.js";
 import { withCurrentSupNote } from "../lib/versionNotes.js";
@@ -1096,6 +1097,7 @@ export default function PostReports() {
   const [expandedShotIds, setExpandedShotIds] = useState([]);
   const [addingScene, setAddingScene] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [bulkAssigning, setBulkAssigning] = useState(false);
   const folder = useProjectFolder(project);
   const rootHandle = folder.rootHandle;
   const [folderError, setFolderError] = useState("");
@@ -1486,6 +1488,15 @@ export default function PostReports() {
                 Bid total ${shots.reduce((sum, s) => sum + (s.bidCost ?? 0), 0).toLocaleString()}
               </span>
             )}
+            {isShotView && canManage && shots.length > 0 && (
+              <span
+                className="btn btn-secondary"
+                onClick={() => setBulkAssigning((v) => !v)}
+                title="Add one artist to every task of one type in this project"
+              >
+                Bulk Assign…
+              </span>
+            )}
             {isShotView && (scenes.length > 0 || shots.length > 0) && (
               <span
                 className="btn btn-secondary post-export-csv-btn"
@@ -1537,6 +1548,14 @@ export default function PostReports() {
       ) : tab === "Spreadsheet" ? (
         <>
           {folderError && <span className="project-create-error">{folderError}</span>}
+          {bulkAssigning && canManage && (
+            <BulkAssign
+              shots={shots}
+              artists={artists}
+              onUpdateShots={setShots}
+              onClose={() => setBulkAssigning(false)}
+            />
+          )}
           {exporting && (
             <ExportShotsForm shots={orderedShots} onExport={exportShotListXlsx} onCancel={() => setExporting(false)} />
           )}
@@ -1559,6 +1578,14 @@ export default function PostReports() {
             </div>
           )}
 
+          {bulkAssigning && canManage && (
+            <BulkAssign
+              shots={shots}
+              artists={artists}
+              onUpdateShots={setShots}
+              onClose={() => setBulkAssigning(false)}
+            />
+          )}
           {exporting && (
             <ExportShotsForm shots={orderedShots} onExport={exportShotListXlsx} onCancel={() => setExporting(false)} />
           )}

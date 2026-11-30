@@ -343,6 +343,7 @@ export default function Review() {
         <ClientFeedbackEntry
           key={f.id}
           feedback={f}
+          addressed={shownVersion != null && current.task.version != null && shownVersion < current.task.version}
           marksShown={clientMarksId === f.id}
           onToggleMarks={() => setClientMarksId((id) => (id === f.id ? null : f.id))}
         />

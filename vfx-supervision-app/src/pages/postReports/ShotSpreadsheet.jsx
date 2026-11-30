@@ -8,9 +8,9 @@ import {
   clientNotes,
   internalNotes,
   olderClientNotes,
-  submittedStatus,
   submittedVersions,
   taskSupNote,
+  unnotedText,
 } from "../../lib/shotNotes.js";
 import { formatVersion } from "../../lib/fsAccess.js";
 import { assigneesLabel, getAssignees } from "../../lib/taskAssignees.js";
@@ -119,16 +119,26 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
     >
       <span className="sheet-note-head">
         {n.task.type} <span className="mono">{n.version}</span> · {n.reviewer}
-        {n.decisions.map((d) => (
-          <span key={d.label} className={`pill pill-${d.tone} sheet-note-pill`}>
-            {d.label}
-          </span>
-        ))}
+        {n.when && <span className="sheet-note-when">{n.when}</span>}
+        {/* Greyed once a newer version is in: those changes were worked on. */}
+        {n.decisions.map((d) => {
+          const addressed = n.previous && d.tone === "danger";
+          return (
+            <span
+              key={d.label}
+              className={`pill pill-${d.tone} sheet-note-pill${addressed ? " is-addressed" : ""}`}
+              title={addressed ? `Addressed: ${formatVersion(n.task.version)} has been submitted since` : undefined}
+            >
+              {d.label}
+            </span>
+          );
+        })}
       </span>
       {n.mixed && (
         <span className="sheet-note-flag">Approved but left notes — check with the client whether the approval was a mistake</span>
       )}
       {n.comment && <span>{n.comment}</span>}
+      {n.unnotedFrames.length > 0 && <span className="sheet-note-unnoted">{unnotedText(n)}</span>}
       {n.drawings > 0 && (
         <span className="sheet-note-sub">
           {n.drawings} drawing{n.drawings === 1 ? "" : "s"} (see Review &amp; Dailies)
@@ -248,23 +258,20 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
                       {[...new Set(shot.tasks.flatMap(getAssignees))].join(", ") || "—"}
                     </span>
                   </td>
-                  <td
-                    className={
-                      submittedStatus(shot)?.tone ? `sheet-status-cell tone-${submittedStatus(shot).tone}` : ""
-                    }
-                  >
-                    {/* Colored by each task's status, same colors as the Tasks pills. */}
+                  <td>
+                    {/* Same pills as the Tasks column, colored by the task's
+                        status, but showing just the version (status on hover). */}
                     <div className="sheet-notes sheet-versions">
                       {submittedVersions(shot).map((v) => {
                         const status = taskStatusInfo(v.task.status);
                         return (
                           <span
                             key={v.task.id}
-                            className={`sheet-version-chip${status.tone ? ` tone-${status.tone}` : ""}${v.task.reviewFile ? " sheet-viewer-link" : ""}`}
+                            className={`pill${status.tone ? ` pill-${status.tone}` : ""} sheet-version-pill${v.task.reviewFile ? " sheet-viewer-link" : ""}`}
                             title={`${v.task.type} ${v.version}: ${status.label}`}
                             {...viewerLink(v.task)}
                           >
-                            {v.task.type} <span className="mono">{v.version}</span>
+                            {v.task.type} · {v.version}
                           </span>
                         );
                       })}

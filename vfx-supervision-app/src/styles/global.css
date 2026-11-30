@@ -26,8 +26,8 @@
   --client-soft: #22d3ee20;
   --notes: #fb923c;
   --notes-soft: #fb923c20;
-  --approved: #2dd4bf;
-  --approved-soft: #2dd4bf20;
+  --approved: #4ade80;
+  --approved-soft: #4ade8020;
   --di: #60a5fa;
   --di-soft: #60a5fa20;
 
@@ -113,6 +113,13 @@ body {
 .pill-approved {
   border-color: var(--approved);
   color: var(--approved);
+}
+
+/* A client's Changes requested once a newer version has been submitted. */
+.pill.is-addressed {
+  border-color: var(--border);
+  color: var(--text-tertiary);
+  opacity: 0.8;
 }
 
 .pill-di {

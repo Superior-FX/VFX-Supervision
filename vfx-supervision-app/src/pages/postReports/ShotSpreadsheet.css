@@ -1,3 +1,67 @@
+/* Bulk assign panel (Post Reports, above the sheet / shot list). */
+.bulk-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.bulk-assign-head,
+.bulk-assign-row,
+.bulk-assign-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.bulk-assign-head {
+  justify-content: space-between;
+}
+
+.bulk-assign-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bulk-assign-row label.bulk-assign-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font: 12px var(--font-body);
+  color: var(--text-secondary);
+}
+
+.bulk-assign-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 12px var(--font-body);
+  color: var(--text-primary);
+}
+
+.bulk-assign-sub {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.bulk-assign-warn {
+  color: var(--warning);
+  font-size: 11px;
+}
+
+.bulk-assign-confirm,
+.bulk-assign-message {
+  font: 12px var(--font-body);
+  color: var(--text-secondary);
+}
+
+.bulk-assign .btn.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .sheet-card {
   padding: 0;
   display: flex;
@@ -171,7 +235,15 @@
 
 .sheet-versions {
   min-width: 110px;
-  gap: 3px;
+  gap: 4px;
+}
+
+.sheet-version-pill {
+  align-self: flex-start;
+}
+
+.sheet-version-pill.sheet-viewer-link:hover {
+  filter: brightness(1.2);
 }
 
 .sheet-note {
@@ -193,6 +265,17 @@
 
 .sheet-note-pill {
   font-size: 10px;
+}
+
+.sheet-note-when {
+  font: 400 10px var(--font-mono);
+  color: var(--text-tertiary);
+}
+
+.sheet-note-unnoted {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--warning);
 }
 
 .sheet-note-flag {

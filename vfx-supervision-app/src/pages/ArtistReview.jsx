@@ -223,6 +223,7 @@ export default function ArtistReview() {
             <ClientFeedbackEntry
               key={f.id}
               feedback={f}
+              addressed={shownVersion != null && task.version != null && shownVersion < task.version}
               marksShown={clientMarksId === f.id}
               onToggleMarks={() => setClientMarksId((id) => (id === f.id ? null : f.id))}
             />

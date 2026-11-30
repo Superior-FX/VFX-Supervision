@@ -54,11 +54,18 @@ export async function deleteFeedback(id) {
   if (error) throw new Error(error.message);
 }
 
-// The client clicked Approved but also left a comment or drawing. Treated
-// as notes (the task goes to Client Notes, not Client Approved) and flagged,
-// so we can check with the client whether the approval was a mistake.
-export const approvedWithNotes = (f) =>
-  f.decision === "approved" && Boolean(f.comment?.trim() || f.annotations?.length);
+// Frames the client drew on without writing a note. On an Approved these
+// are assumed to be a slip: they don't count as notes, but they're pointed out.
+export const unnotedMarks = (f) => (f.annotations ?? []).filter((a) => a.strokes?.length && !a.note?.trim());
+
+// Anything actually written: the overall comment or a note on a frame.
+const hasWrittenNotes = (f) => Boolean(f.comment?.trim() || (f.annotations ?? []).some((a) => a.note?.trim()));
+
+// The client clicked Approved but also wrote notes. Treated as notes (the
+// task goes to Client Notes, not Client Approved) and flagged, so we can
+// check with the client whether the approval was a mistake. A drawing with
+// no note doesn't count — the approval stands.
+export const approvedWithNotes = (f) => f.decision === "approved" && hasWrittenNotes(f);
 
 // Does a feedback row hold anything worth showing?
 export const hasContent = (f) => Boolean(f.decision || f.comment?.trim() || f.annotations?.length);

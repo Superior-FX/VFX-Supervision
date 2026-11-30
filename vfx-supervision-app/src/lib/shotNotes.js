@@ -1,5 +1,5 @@
 import { aggregateTaskStatus } from "../data/taskStatus.js";
-import { DECISIONS, approvedWithNotes } from "./reviewFeedback.js";
+import { DECISIONS, approvedWithNotes, formatFeedbackDate, unnotedMarks } from "./reviewFeedback.js";
 import { formatVersion } from "./fsAccess.js";
 import { versionNotes } from "./versionNotes.js";
 
@@ -29,7 +29,7 @@ export const STATUS_FILLS = {
   warning: { hex: "FEF3C7", label: "WIP" },
   danger: { hex: "FDE2E1", label: "Needs Revision" },
   notes: { hex: "FFEDD5", label: "Client Notes" },
-  approved: { hex: "CCFBF1", label: "Client Approved" },
+  approved: { hex: "DCFCE7", label: "Client Approved" },
   di: { hex: "DBEAFE", label: "Pending DI Approval" },
   success: { hex: "D1FAE5", label: "Final" },
 };
@@ -42,6 +42,9 @@ const noteRow = (task, versionNum, f) => ({
   // True when it's on an earlier version than the one currently submitted.
   previous: versionNum !== Number(task.version),
   reviewer: f.reviewer_name || "Client",
+  // When the client last saved these notes.
+  at: f.updated_at || f.created_at || null,
+  when: formatFeedbackDate(f.updated_at || f.created_at),
   // An Approved that came with notes shows as both Approved and Changes
   // requested, and is flagged (mixed) so we can check with the client.
   mixed: approvedWithNotes(f),
@@ -50,6 +53,9 @@ const noteRow = (task, versionNum, f) => ({
     : [DECISIONS[f.decision]].filter(Boolean),
   comment: f.comment?.trim() ?? "",
   drawings: f.annotations?.length ?? 0,
+  // Frame numbers (1-based, as the player shows them) drawn on with no note.
+  unnotedFrames: unnotedMarks(f).map((a) => a.frame + 1),
+  approved: f.decision === "approved",
 });
 
 // A task's client feedback grouped by version, newest version first:
@@ -117,15 +123,24 @@ export const submittedVersionsText = (shot) =>
     .map((v) => `${v.task.type}: ${v.version}`)
     .join("; ");
 
+// "Drawing with no note on frame 0012" (+ "assumed a mistake" on an Approved).
+export function unnotedText(n) {
+  if (!n.unnotedFrames?.length) return "";
+  const frames = n.unnotedFrames.map((f) => String(f).padStart(4, "0")).join(", ");
+  const what = n.unnotedFrames.length === 1 ? "Drawing with no note on frame" : "Drawings with no note on frames";
+  return `${what} ${frames}${n.approved ? " — assumed a mistake, approval stands" : ""}`;
+}
+
 export const clientNotesText = (shot, feedback) =>
   clientNotes(shot, feedback)
     .map((n) =>
       [
-        `${n.task.type} ${n.version}, ${n.reviewer}:`,
+        `${n.task.type} ${n.version}, ${n.reviewer}${n.when ? ` (${n.when})` : ""}:`,
         n.decisions.map((d) => d.label).join(" + "),
         n.mixed ? "(approved with notes, check with the client)" : "",
         n.comment,
         n.drawings ? `(${n.drawings} drawing${n.drawings === 1 ? "" : "s"})` : "",
+        unnotedText(n),
       ]
         .filter(Boolean)
         .join(" ")
