@@ -1,6 +1,6 @@
 import { formatFrame } from "./AnnotatedPlayer.jsx";
 import { formatVersion } from "../lib/fsAccess.js";
-import { DECISIONS, formatFeedbackDate } from "../lib/reviewFeedback.js";
+import { DECISIONS, approvedWithNotes, formatFeedbackDate } from "../lib/reviewFeedback.js";
 import "./ClientFeedback.css";
 
 // One client's feedback on one shot: their call, overall comment and frame
@@ -23,6 +23,11 @@ export default function ClientFeedbackEntry({ feedback: f, showShot = false, mar
         )}
         <span className="cfb-who">{f.reviewer_name}</span>
         {decision && <span className={`pill pill-${decision.tone}`}>{decision.label}</span>}
+        {approvedWithNotes(f) && (
+          <span className="pill pill-danger" title="Approved but left notes: check with the client whether the approval was a mistake">
+            {DECISIONS.changes.label}
+          </span>
+        )}
         <span className="cfb-when">{formatFeedbackDate(f.updated_at)}</span>
         {onToggleMarks && drawn > 0 && (
           <button type="button" className="aplayer-btn cfb-marks" onClick={onToggleMarks}>

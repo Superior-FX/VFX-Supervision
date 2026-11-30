@@ -13,12 +13,20 @@
 //      submitted version — see lib/clientNotesSync.js) -> wip via Resume,
 //      same as needs_revision. Keeps a version with client notes from being
 //      sent or delivered again.
+//   pending / comp_approved / client_review -> client_approved (automatic:
+//      the client clicked Approved on the submitted version)
+//   -> pending_di (VFX Supervisor clicks Pending DI Approval in Review &
+//      Dailies: builds submissions/<shot>/{full_res,proxy}/ in the project
+//      folder and copies the approved proxy into proxy/)
+//   -> final (our internal Final: delivered to editorial, completely done)
 export const TASK_STATUSES = {
   assigned: { label: "Assigned", tone: null },
   wip: { label: "WIP", tone: "warning" },
   pending: { label: "Pending", tone: "accent" },
   comp_approved: { label: "Comp Approved", tone: "info" },
   client_review: { label: "Pending Client Review", tone: "client" },
+  client_approved: { label: "Client Approved", tone: "approved" },
+  pending_di: { label: "Pending DI Approval", tone: "di" },
   needs_revision: { label: "Needs Revision", tone: "danger" },
   client_notes: { label: "Client Notes", tone: "notes" },
   final: { label: "Final", tone: "success" },
@@ -29,7 +37,13 @@ export const TASK_STATUSES = {
 // it's approved internally and waiting on the client. All three stay in
 // Review & Dailies, where the Final / Revise call is made.
 export function isInReview(status) {
-  return status === "pending" || status === "comp_approved" || status === "client_review";
+  return (
+    status === "pending" ||
+    status === "comp_approved" ||
+    status === "client_review" ||
+    status === "client_approved" ||
+    status === "pending_di"
+  );
 }
 
 // Sent back for more work: by us (Needs Revision) or by the client's notes.
@@ -84,6 +98,8 @@ export function aggregateTaskStatus(tasks) {
   if (statuses.includes("pending")) return taskStatusInfo("pending");
   if (statuses.includes("comp_approved")) return taskStatusInfo("comp_approved");
   if (statuses.includes("client_review")) return taskStatusInfo("client_review");
+  if (statuses.includes("client_approved")) return taskStatusInfo("client_approved");
+  if (statuses.includes("pending_di")) return taskStatusInfo("pending_di");
   if (statuses.length > 0 && statuses.every((s) => s === "final")) return taskStatusInfo("final");
   return taskStatusInfo("assigned");
 }

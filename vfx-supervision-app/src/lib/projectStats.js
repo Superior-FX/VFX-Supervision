@@ -56,6 +56,8 @@ export function computeProjectStats(shots) {
     pending: 0,
     comp_approved: 0,
     client_review: 0,
+    client_approved: 0,
+    pending_di: 0,
     needs_revision: 0,
     client_notes: 0,
     final: 0,
@@ -78,7 +80,8 @@ export function computeProjectStats(shots) {
     shotCount: shots.length,
     taskCount: tasks.length,
     byStatus,
-    inReview: byStatus.pending + byStatus.comp_approved + byStatus.client_review,
+    inReview:
+      byStatus.pending + byStatus.comp_approved + byStatus.client_review + byStatus.client_approved + byStatus.pending_di,
     // Sent back for more work, by us or by the client's notes.
     revise: byStatus.needs_revision + byStatus.client_notes,
     finalPct: tasks.length ? Math.round((byStatus.final / tasks.length) * 100) : 0,
@@ -97,9 +100,11 @@ export const STATUS_COLORS = {
   pending: "var(--accent)",
   comp_approved: "var(--info)",
   client_review: "var(--client)",
+  client_approved: "var(--approved)",
+  pending_di: "var(--di)",
   needs_revision: "var(--danger)",
   client_notes: "var(--notes)",
   final: "var(--success)",
 };
 
-export const STATUS_ORDER = ["final", "client_review", "comp_approved", "pending", "wip", "needs_revision", "client_notes", "assigned"];
+export const STATUS_ORDER = ["final", "pending_di", "client_approved", "client_review", "comp_approved", "pending", "wip", "needs_revision", "client_notes", "assigned"];

@@ -35,6 +35,8 @@ const STATUS_LABELS = {
   pending: "In review",
   comp_approved: "Comp approved",
   client_review: "Client review",
+  client_approved: "Client approved",
+  pending_di: "Pending DI",
   wip: "WIP",
   needs_revision: "Revise",
   client_notes: "Client notes",
@@ -318,7 +320,7 @@ function ProjectView({ project, onBack }) {
     for (const { task } of taskRows) {
       if (task.status === "final") continue;
       for (const name of getAssignees(task)) {
-        if (!map.has(name)) map.set(name, { assigned: 0, wip: 0, pending: 0, comp_approved: 0, client_review: 0, needs_revision: 0, client_notes: 0, final: 0, total: 0 });
+        if (!map.has(name)) map.set(name, { assigned: 0, wip: 0, pending: 0, comp_approved: 0, client_review: 0, client_approved: 0, pending_di: 0, needs_revision: 0, client_notes: 0, final: 0, total: 0 });
         const entry = map.get(name);
         entry[task.status in entry ? task.status : "assigned"]++;
         entry.total++;
@@ -404,6 +406,8 @@ function ProjectView({ project, onBack }) {
             [
               stats.byStatus.comp_approved && `${stats.byStatus.comp_approved} comp approved`,
               stats.byStatus.client_review && `${stats.byStatus.client_review} with client`,
+              stats.byStatus.client_approved && `${stats.byStatus.client_approved} client approved`,
+              stats.byStatus.pending_di && `${stats.byStatus.pending_di} pending DI`,
             ]
               .filter(Boolean)
               .join(" · ") || undefined

@@ -4,48 +4,44 @@ import AnnotatedPlayer from "../components/AnnotatedPlayer.jsx";
 import ClientFeedbackEntry from "../components/ClientFeedback.jsx";
 import FolderStatusBanner from "../components/FolderStatusBanner.jsx";
 import { useHqRenders } from "../components/HqRenders.jsx";
+import BrowseControls from "../components/BrowseControls.jsx";
 import ViewSelect from "../components/ViewSelect.jsx";
-import { applyTaskPatch, isInReview } from "../data/taskStatus.js";
+import { applyTaskPatch, isInReview, taskStatusInfo } from "../data/taskStatus.js";
 import { versionNotes, withCurrentSupNote } from "../lib/versionNotes.js";
-import { assigneesLabel, getAssignees, hasAssignee } from "../lib/taskAssignees.js";
+import { assigneesLabel } from "../lib/taskAssignees.js";
 import { padScene } from "../lib/folderPath.js";
-import { formatVersion } from "../lib/fsAccess.js";
+import {
+  copyFileInto,
+  formatVersion,
+  getSubmissionFolders,
+  getTaskReviewFolder,
+  readFileFrom,
+  withFolderTimeout,
+} from "../lib/fsAccess.js";
 import { scopedKey, useActiveProject } from "../lib/projects.js";
 import { hasContent, loadProjectFeedback } from "../lib/reviewFeedback.js";
 import { useRole } from "../lib/role.js";
-import { sortByDueComplexityName, sortByShotCode } from "../lib/sortShots.js";
+import {
+  applyShow,
+  applySort,
+  buildEntries,
+  entryKeyFor,
+  entryParams,
+  formatSubmitted,
+  showValueOptions,
+  sortValueOptions,
+  submittedAt,
+  viewFromParam,
+} from "../lib/reviewBrowse.js";
+import { sortByShotCode } from "../lib/sortShots.js";
 import { useLocalStorageState } from "../lib/useLocalStorageState.js";
 import { useProjectFolder } from "../lib/useProjectFolder.js";
 import { usePlateProxy, useReviewProxy, versionChoices } from "../lib/useReviewProxy.js";
 import "./Review.css";
 
-// How the queue is ordered/narrowed. "shot", "due" and "submitted" show
-// every pending submission; the other three narrow it to one
-// artist/task/scene (still in shot-code order inside that).
-const SORT_MODES = [
-  { id: "shot", label: "Shot" },
-  { id: "due", label: "Due date" },
-  { id: "artist", label: "Artist" },
-  { id: "task", label: "Task" },
-  { id: "scene", label: "Scene" },
-  { id: "submitted", label: "Date submitted" },
-];
-
-const sceneLabel = (shot) => `SC${padScene(shot.scene)}`;
-
-// When the version under review was handed in, from its versionHistory entry.
-function submittedAt(task) {
-  return (task.versionHistory ?? []).find((v) => v.version === task.version)?.submittedAt ?? null;
-}
-
-function formatSubmitted(iso) {
-  if (!iso) return "";
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
 export default function Review() {
   const project = useActiveProject();
-  const { can, canFinal, canSendToClient, finalStatus } = useRole();
+  const { can, canFinal, canSendToClient, canSendToDi, finalStatus } = useRole();
   const canDecide = can("review_decide");
   const [searchParams, setSearchParams] = useSearchParams();
   const [postReports, setPostReports] = useLocalStorageState(scopedKey("vfx-supe-post-reports", project?.id), []);
@@ -57,6 +53,12 @@ export default function Review() {
   const [frameCount, setFrameCount] = useState(0);
   const [sortMode, setSortMode] = useLocalStorageState(scopedKey("vfx-supe-review-sort-v2", project?.id), "shot");
   const [sortValue, setSortValue] = useLocalStorageState(scopedKey("vfx-supe-review-sort-value", project?.id), "");
+  const [show, setShow] = useLocalStorageState(scopedKey("vfx-supe-review-show", project?.id), "all");
+  const [showValue, setShowValue] = useLocalStorageState(scopedKey("vfx-supe-review-show-value", project?.id), "");
+  // Off: only what's waiting on a call (the review queue). On: every
+  // submission, every version, and plates too — look only unless it's the
+  // latest version of something still waiting on a call.
+  const [showAll, setShowAll] = useLocalStorageState(scopedKey("vfx-supe-review-show-all", project?.id), false);
 
   // Every task still awaiting a supervisor call, one row per task (same
   // shape as Shot Board's cards) — this page's real unit is a task, not a
@@ -68,55 +70,63 @@ export default function Review() {
       ),
     [postReports]
   );
+  // Every task on every shot: their submissions (every version) and each
+  // shot's plate. Tasks with nothing submitted only bring their shot's plate.
+  const everything = useMemo(
+    () =>
+      sortByShotCode(postReports).flatMap((shot) =>
+        shot.tasks.map((task) => ({ shot, task }))
+      ),
+    [postReports]
+  );
+  const pool = showAll ? everything : queue;
 
-  // The choices for the second dropdown, from what's actually pending.
-  const filterOptions = useMemo(() => {
-    const values = new Set();
-    for (const { shot, task } of queue) {
-      if (sortMode === "artist") getAssignees(task).forEach((a) => values.add(a));
-      else if (sortMode === "task") values.add(task.type);
-      else if (sortMode === "scene") values.add(sceneLabel(shot));
+  // Sort by, then Show, then the list itself.
+  const sortOptions = useMemo(() => sortValueOptions(pool, sortMode), [pool, sortMode]);
+  // A remembered pick that has nothing listed anymore falls back to the first.
+  const activeValue = sortOptions.includes(sortValue) ? sortValue : sortOptions[0] ?? "";
+  const entries = useMemo(
+    () => buildEntries(applySort(pool, sortMode, activeValue, postReports), { allVersions: showAll, plates: showAll }),
+    [pool, sortMode, activeValue, postReports, showAll]
+  );
+  const showOptions = useMemo(() => showValueOptions(entries, show), [entries, show]);
+  const activeShowValue = showOptions.some((o) => o.value === showValue) ? showValue : showOptions[0]?.value ?? "";
+  const visible = useMemo(() => applyShow(entries, show, activeShowValue), [entries, show, activeShowValue]);
+
+  const findTask = (id) => {
+    if (!id) return null;
+    for (const shot of postReports) {
+      const task = shot.tasks.find((t) => t.id === id);
+      if (task) return { shot, task };
     }
-    return [...values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  }, [queue, sortMode]);
+    return null;
+  };
 
-  // A remembered pick that has nothing pending anymore falls back to the first.
-  const activeValue = filterOptions.includes(sortValue) ? sortValue : filterOptions[0] ?? "";
-
-  const visible = useMemo(() => {
-    if (sortMode === "submitted") {
-      // Newest submission first; anything without a recorded date goes last.
-      return [...queue].sort((a, b) => (submittedAt(b.task) ?? "").localeCompare(submittedAt(a.task) ?? ""));
-    }
-    if (sortMode === "due") {
-      const dueRank = new Map(sortByDueComplexityName(postReports).map((shot, i) => [shot.id, i]));
-      return [...queue].sort((a, b) => dueRank.get(a.shot.id) - dueRank.get(b.shot.id));
-    }
-    if (sortMode === "artist") return queue.filter(({ task }) => hasAssignee(task, activeValue));
-    if (sortMode === "task") return queue.filter(({ task }) => task.type === activeValue);
-    if (sortMode === "scene") return queue.filter(({ shot }) => sceneLabel(shot) === activeValue);
-    return queue;
-  }, [queue, sortMode, activeValue, postReports]);
-
-  const requestedTaskId = searchParams.get("task");
   // A deep link (Post Reports / Shot Board "Review →") always opens its
-  // task, even if the current filter would otherwise hide it.
-  const current =
-    visible.find((c) => c.task.id === requestedTaskId) ??
-    queue.find((c) => c.task.id === requestedTaskId) ??
-    visible[0] ??
-    null;
-  const options = current && !visible.includes(current) ? [current, ...visible] : visible;
+  // task, even if the current filter would otherwise hide it. Anything
+  // that isn't waiting on a call opens look-only.
+  const requested = findTask(searchParams.get("task"));
+  const current = requested ?? (visible[0] ? { shot: visible[0].shot, task: visible[0].task } : null);
+  const urlView = requested ? viewFromParam(searchParams.get("version"), requested.task) : visible[0]?.view ?? null;
 
+  const resetPick = () => setSearchParams({});
   const changeSortMode = (mode) => {
     setSortMode(mode);
     setSortValue("");
-    setSearchParams({});
+    resetPick();
   };
-
   const changeSortValue = (value) => {
     setSortValue(value);
-    setSearchParams({});
+    resetPick();
+  };
+  const changeShow = (mode) => {
+    setShow(mode);
+    setShowValue("");
+    resetPick();
+  };
+  const changeShowValue = (value) => {
+    setShowValue(value);
+    resetPick();
   };
 
   // The note field always mirrors whatever's already saved on the task
@@ -125,16 +135,50 @@ export default function Review() {
   useEffect(() => {
     setSupNote(current?.task.supNote ?? "");
     setArtistNoteOpen(false);
-    setView(null);
   }, [current?.task.id]);
 
   // What's on screen: null = the latest submission (the default, and the
   // only one that can be marked up or approved), an older version number,
-  // or "plate". Older versions and the plate are look-only.
-  const [view, setView] = useState(null);
+  // or "plate". Older versions and the plate are look-only. Follows the
+  // list pick (?version=), and the version picker beside it.
+  const [view, setView] = useState(urlView);
+  useEffect(() => setView(urlView), [current?.task.id, urlView]);
   const viewingPlate = view === "plate";
   const viewingOld = typeof view === "number";
   const isLatest = !viewingPlate && !viewingOld;
+  // Only the latest version of something still waiting on a call can be
+  // marked up or decided on.
+  const decidable = Boolean(current) && isLatest && isInReview(current.task.status);
+
+  // The list as shown, with whatever's on screen added at the top if the
+  // current filters would hide it.
+  const currentKey = current ? entryKeyFor(current.task, current.shot, view) : "";
+  const listed = useMemo(() => {
+    if (!current || visible.some((e) => e.key === currentKey)) return visible;
+    const kind = view === "plate" ? "plate" : "task";
+    const version = view === "plate" ? null : view ?? current.task.version;
+    return [{ key: currentKey, kind, shot: current.shot, task: current.task, version, view }, ...visible];
+  }, [visible, currentKey, current]);
+
+  const pickEntry = (key) => {
+    const entry = listed.find((e) => e.key === key);
+    if (entry) setSearchParams(entryParams(entry));
+  };
+
+  const describe = (e) => {
+    if (e.kind === "plate") return `${e.shot.shotCode} — Plate`;
+    if (e.version == null) return `${e.shot.shotCode} — ${e.task.type} — nothing submitted yet`;
+    const latest = e.version === e.task.version;
+    const parts = [`${e.shot.shotCode} — ${e.task.type}${e.version ? ` ${formatVersion(e.version)}` : ""}`];
+    if (latest) parts.push(taskStatusInfo(e.task.status).label);
+    else parts.push("older version");
+    parts.push(assigneesLabel(e.task));
+    if (sortMode === "submitted") {
+      const at = submittedAt(e.task, e.version);
+      if (at) parts.push(`submitted ${formatSubmitted(at)}`);
+    } else if (e.shot.dueDate) parts.push(`due ${e.shot.dueDate}`);
+    return parts.join(" — ");
+  };
 
   const { videoUrl, hqUrl, reviewDir, versions, videoError } = useReviewProxy(folder, current, {
     version: viewingOld ? view : null,
@@ -156,10 +200,6 @@ export default function Review() {
       cancelled = true;
     };
   }, [project?.id, current?.task.id]);
-
-  const chooseTask = (taskId) => {
-    setSearchParams(taskId ? { task: taskId } : {});
-  };
 
   const updateCurrentTask = (patch) => {
     if (!current) return;
@@ -232,7 +272,7 @@ export default function Review() {
   // pointing at a task id that's no longer in the list. Whatever is typed
   // in Supe notes is saved with it: Revise/Final used to drop an unsaved
   // note, since moving on to the next task clears the box.
-  const act = (status) => {
+  const act = (status, extra = {}) => {
     if (!current) return;
     setPostReports((prev) =>
       prev.map((s) =>
@@ -240,13 +280,56 @@ export default function Review() {
           ? {
               ...s,
               tasks: s.tasks.map((t) =>
-                t.id === current.task.id ? applyTaskPatch(withCurrentSupNote(t, supNote), { status }) : t
+                t.id === current.task.id ? applyTaskPatch(withCurrentSupNote(t, supNote), { status, ...extra }) : t
               ),
             }
           : s
       )
     );
     setSearchParams({});
+  };
+
+  // Pending DI Approval: builds submissions/<shot>/{full_res,proxy}/ in the
+  // project folder and copies this version's review proxy into proxy/. The
+  // status only changes once the copy has worked.
+  const [diBusy, setDiBusy] = useState(false);
+  const [diError, setDiError] = useState("");
+  useEffect(() => setDiError(""), [current?.task.id]);
+  const sendToDi = async () => {
+    if (!current || diBusy) return;
+    const { shot, task } = current;
+    setDiBusy(true);
+    setDiError("");
+    try {
+      if (folder.status !== "connected" || !folder.rootHandle) {
+        throw new Error("connect the project folder first — the submission folder is made there.");
+      }
+      const reviewDir = await withFolderTimeout(
+        getTaskReviewFolder(
+          folder.rootHandle,
+          { scene: padScene(shot.scene), shotCode: shot.shotCode, taskType: task.type },
+          { create: false }
+        )
+      );
+      const file = await withFolderTimeout(readFileFrom(reviewDir, task.reviewFile));
+      const { proxyDir, path } = await withFolderTimeout(getSubmissionFolders(folder.rootHandle, shot.shotCode));
+      await copyFileInto(proxyDir, task.reviewFile, file);
+      act("pending_di", {
+        submission: {
+          path: `${path}/proxy/${task.reviewFile}`,
+          version: task.version,
+          at: new Date().toISOString(),
+        },
+      });
+    } catch (err) {
+      setDiError(
+        `Couldn't build the submission folder: ${
+          err?.name === "NotFoundError" ? "this version's review proxy isn't in the project folder." : err?.message ?? err
+        }`
+      );
+    } finally {
+      setDiBusy(false);
+    }
   };
 
   const shownNotes = current ? versionNotes(current.task, shownVersion) : {};
@@ -323,7 +406,15 @@ export default function Review() {
   // looking at an older version or the plate swaps them for a way back.
   const actions =
     current &&
-    (isLatest ? (
+    (isLatest && !decidable ? (
+      <>
+        {hq.buttons}
+        {hq.dialog}
+        <div className="review-viewing-other">
+          <span>{taskStatusInfo(current.task.status).label} — look only, nothing to decide here.</span>
+        </div>
+      </>
+    ) : isLatest ? (
       <>
         {hq.buttons}
         {hq.dialog}
@@ -345,14 +436,28 @@ export default function Review() {
                   Client Review
                 </div>
               )}
+              {canSendToDi(current.task.status) && current.task.reviewFile && (
+                <div
+                  className={`btn btn-secondary${diBusy ? " is-disabled" : ""}`}
+                  onClick={sendToDi}
+                  title="Client approved: copy this version's proxy into submissions/<shot>/proxy/ and wait on DI"
+                >
+                  {diBusy ? "Building submission…" : "Pending DI Approval"}
+                </div>
+              )}
               {canFinal(current.task.status) && (
-                <div className="btn btn-primary" onClick={() => act(finalStatus)}>
+                <div
+                  className="btn btn-primary"
+                  onClick={() => act(finalStatus)}
+                  title={finalStatus === "final" ? "Delivered to editorial — completely done" : undefined}
+                >
                   {finalStatus === "comp_approved" ? "Comp Approve" : "Final"}
                 </div>
               )}
             </>
           )}
         </div>
+        {diError && <div className="review-di-error">{diError}</div>}
       </>
     ) : (
       <div className="review-viewing-other">
@@ -379,61 +484,55 @@ export default function Review() {
 
       <FolderStatusBanner
         folder={folder}
-        show={queue.some(({ task }) => task.reviewFile)}
+        show={pool.some(({ task }) => task.reviewFile)}
         showCode={project?.showCode}
         impact="review proxies can't be played"
       />
 
-      {queue.length === 0 && (
-        <div className="card review-empty">Nothing waiting on supervisor review right now.</div>
+      {!everything.some((r) => r.task.version != null) && <div className="card review-empty">Nothing has been submitted yet.</div>}
+      {everything.length > 0 && queue.length === 0 && !showAll && (
+        <div className="card review-empty">
+          Nothing waiting on supervisor review right now. Turn on <b>Show everything</b> to look back at earlier work.
+        </div>
       )}
 
-      {queue.length > 0 && (
-        <div className="review-sort">
-          <span className="label">Sort by</span>
-          <select className="review-select" value={sortMode} onChange={(e) => changeSortMode(e.target.value)}>
-            {SORT_MODES.map((m) => (
-              <option value={m.id} key={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-          {filterOptions.length > 0 && (
-            <select className="review-select" value={activeValue} onChange={(e) => changeSortValue(e.target.value)}>
-              {filterOptions.map((v) => (
-                <option value={v} key={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          )}
-          <span className="review-sort-count">
-            {visible.length} of {queue.length}
-          </span>
-        </div>
+      {everything.length > 0 && (
+        <BrowseControls
+          sortMode={sortMode}
+          onSortMode={changeSortMode}
+          sortValue={activeValue}
+          sortValueOptions={sortOptions}
+          onSortValue={changeSortValue}
+          show={show}
+          onShow={changeShow}
+          showValue={activeShowValue}
+          showValueOptions={showOptions}
+          onShowValue={changeShowValue}
+          shown={visible.length}
+          total={entries.length}
+          extra={
+            <label className="review-show-all">
+              <input
+                type="checkbox"
+                checked={showAll}
+                onChange={(e) => {
+                  setShowAll(e.target.checked);
+                  resetPick();
+                }}
+              />
+              Show everything
+            </label>
+          }
+        />
       )}
 
       {current && (
         <>
           <div className="review-pickers">
-            <select
-              className="review-select mono"
-              value={current.task.id}
-              onChange={(e) => chooseTask(e.target.value)}
-            >
-              {options.map(({ shot, task }) => (
-                <option value={task.id} key={task.id}>
-                  {shot.shotCode} — {task.type}
-                  {task.version ? ` ${formatVersion(task.version)}` : ""} — {assigneesLabel(task)}
-                  {task.status === "comp_approved" ? " — comp approved" : ""}
-                  {task.status === "client_review" ? " — with client" : ""}
-                  {sortMode === "submitted"
-                    ? submittedAt(task)
-                      ? ` — submitted ${formatSubmitted(submittedAt(task))}`
-                      : ""
-                    : shot.dueDate
-                      ? ` — due ${shot.dueDate}`
-                      : ""}
+            <select className="review-select mono" value={currentKey} onChange={(e) => pickEntry(e.target.value)}>
+              {listed.map((e) => (
+                <option value={e.key} key={e.key}>
+                  {describe(e)}
                 </option>
               ))}
             </select>
@@ -471,7 +570,7 @@ export default function Review() {
               onFrameSettle={setPlayerFrame}
               onFrameCount={setFrameCount}
               annotations={viewingPlate ? [] : clientMarks ? clientMarks.annotations : versionAnnotations}
-              onChange={isLatest && !clientMarks ? saveAnnotations : undefined}
+              onChange={decidable && !clientMarks ? saveAnnotations : undefined}
               notes={renderNotes}
               actions={actions}
             />

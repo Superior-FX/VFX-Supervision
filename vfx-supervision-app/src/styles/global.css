@@ -26,6 +26,10 @@
   --client-soft: #22d3ee20;
   --notes: #fb923c;
   --notes-soft: #fb923c20;
+  --approved: #2dd4bf;
+  --approved-soft: #2dd4bf20;
+  --di: #60a5fa;
+  --di-soft: #60a5fa20;
 
   --font-display: "Archivo Black", sans-serif;
   --font-body: "Space Grotesk", sans-serif;
@@ -104,6 +108,16 @@ body {
 .pill-notes {
   border-color: var(--notes);
   color: var(--notes);
+}
+
+.pill-approved {
+  border-color: var(--approved);
+  color: var(--approved);
+}
+
+.pill-di {
+  border-color: var(--di);
+  color: var(--di);
 }
 
 .btn {

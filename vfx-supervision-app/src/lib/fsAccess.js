@@ -368,6 +368,19 @@ export async function getPlateFolders(rootHandle, { scene, shotCode }, { create 
   return { platesDir, reviewDir };
 }
 
+// Delivery staging, at the project root next to the scene folders:
+//   submissions/<shot>/full_res/   final full-res frames (added by hand for
+//                                  now — see the render-pipeline to-do)
+//   submissions/<shot>/proxy/      the approved review proxy
+export const SUBMISSIONS_FOLDER = "submissions";
+
+export async function getSubmissionFolders(rootHandle, shotCode) {
+  const shotDir = await subdir(await subdir(rootHandle, SUBMISSIONS_FOLDER), shotCode);
+  const fullResDir = await subdir(shotDir, "full_res");
+  const proxyDir = await subdir(shotDir, "proxy");
+  return { shotDir, fullResDir, proxyDir, path: `${SUBMISSIONS_FOLDER}/${shotCode}` };
+}
+
 export async function fileExists(dir, name) {
   try {
     await dir.getFileHandle(name);

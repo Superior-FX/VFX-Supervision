@@ -1,5 +1,5 @@
 import { aggregateTaskStatus } from "../data/taskStatus.js";
-import { DECISIONS } from "./reviewFeedback.js";
+import { DECISIONS, approvedWithNotes } from "./reviewFeedback.js";
 import { formatVersion } from "./fsAccess.js";
 import { versionNotes } from "./versionNotes.js";
 
@@ -29,6 +29,8 @@ export const STATUS_FILLS = {
   warning: { hex: "FEF3C7", label: "WIP" },
   danger: { hex: "FDE2E1", label: "Needs Revision" },
   notes: { hex: "FFEDD5", label: "Client Notes" },
+  approved: { hex: "CCFBF1", label: "Client Approved" },
+  di: { hex: "DBEAFE", label: "Pending DI Approval" },
   success: { hex: "D1FAE5", label: "Final" },
 };
 
@@ -40,7 +42,12 @@ const noteRow = (task, versionNum, f) => ({
   // True when it's on an earlier version than the one currently submitted.
   previous: versionNum !== Number(task.version),
   reviewer: f.reviewer_name || "Client",
-  decision: DECISIONS[f.decision] ?? null,
+  // An Approved that came with notes shows as both Approved and Changes
+  // requested, and is flagged (mixed) so we can check with the client.
+  mixed: approvedWithNotes(f),
+  decisions: approvedWithNotes(f)
+    ? [DECISIONS.approved, DECISIONS.changes]
+    : [DECISIONS[f.decision]].filter(Boolean),
   comment: f.comment?.trim() ?? "",
   drawings: f.annotations?.length ?? 0,
 });
@@ -62,7 +69,7 @@ function feedbackByVersion(shot, task, feedback) {
 // The client's notes that are still current: per task, the newest version
 // the client left notes on. A new submission doesn't clear them — they stay
 // until the client leaves notes on the new version.
-// [{ task, versionNum, version, previous, reviewer, decision, comment, drawings }]
+// [{ task, versionNum, version, previous, reviewer, mixed, decisions, comment, drawings }]
 export function clientNotes(shot, feedback) {
   if (!feedback?.length) return [];
   const out = [];
@@ -115,7 +122,8 @@ export const clientNotesText = (shot, feedback) =>
     .map((n) =>
       [
         `${n.task.type} ${n.version}, ${n.reviewer}:`,
-        n.decision?.label,
+        n.decisions.map((d) => d.label).join(" + "),
+        n.mixed ? "(approved with notes, check with the client)" : "",
         n.comment,
         n.drawings ? `(${n.drawings} drawing${n.drawings === 1 ? "" : "s"})` : "",
       ]

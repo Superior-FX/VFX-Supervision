@@ -119,8 +119,15 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
     >
       <span className="sheet-note-head">
         {n.task.type} <span className="mono">{n.version}</span> · {n.reviewer}
-        {n.decision && <span className={`pill pill-${n.decision.tone} sheet-note-pill`}>{n.decision.label}</span>}
+        {n.decisions.map((d) => (
+          <span key={d.label} className={`pill pill-${d.tone} sheet-note-pill`}>
+            {d.label}
+          </span>
+        ))}
       </span>
+      {n.mixed && (
+        <span className="sheet-note-flag">Approved but left notes — check with the client whether the approval was a mistake</span>
+      )}
       {n.comment && <span>{n.comment}</span>}
       {n.drawings > 0 && (
         <span className="sheet-note-sub">

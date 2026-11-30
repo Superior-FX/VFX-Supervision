@@ -42,7 +42,8 @@ export function primaryRole(roles) {
 }
 
 // { profile, roles, can(permission), isAdmin, isArtistOnly, primaryRole,
-//   finalStatus, canFinal(status), canSendToClient(status), canUnfinal(status) }
+//   finalStatus, canFinal(status), canSendToClient(status), canSendToDi(status),
+//   canUnfinal(status) }
 export function useRole() {
   const { profile } = useAuth();
   const roles = profile?.roles ?? [];
@@ -60,13 +61,18 @@ export function useRole() {
       const next = finalStatusFor(roles);
       // A Comp Supervisor's approval comes before the client sees it, so it
       // doesn't apply to something already out for client review.
-      if (next === "comp_approved" && status === "client_review") return false;
+      if (next === "comp_approved" && ["client_review", "client_approved", "pending_di"].includes(status)) return false;
       return Boolean(next) && next !== status;
     },
     // Client Review: internal approval that sends the task out to the
     // client before it's finaled. The same people whose Final is final.
     canSendToClient: (status) =>
       finalStatusFor(roles) === "final" && (status === "pending" || status === "comp_approved"),
+    // Pending DI Approval: the client has signed off (or we're sending it
+    // on anyway); builds the shot's submission folder. Same people as Final.
+    canSendToDi: (status) =>
+      finalStatusFor(roles) === "final" &&
+      ["pending", "comp_approved", "client_review", "client_approved"].includes(status),
     // Unfinal: takes a finaled task back to Pending so it re-enters Review &
     // Dailies. Anyone but an Artist can undo one.
     canUnfinal: (status) => rolesCan(roles, "unfinal") && status === "final",

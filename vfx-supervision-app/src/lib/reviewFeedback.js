@@ -54,6 +54,12 @@ export async function deleteFeedback(id) {
   if (error) throw new Error(error.message);
 }
 
+// The client clicked Approved but also left a comment or drawing. Treated
+// as notes (the task goes to Client Notes, not Client Approved) and flagged,
+// so we can check with the client whether the approval was a mistake.
+export const approvedWithNotes = (f) =>
+  f.decision === "approved" && Boolean(f.comment?.trim() || f.annotations?.length);
+
 // Does a feedback row hold anything worth showing?
 export const hasContent = (f) => Boolean(f.decision || f.comment?.trim() || f.annotations?.length);
 

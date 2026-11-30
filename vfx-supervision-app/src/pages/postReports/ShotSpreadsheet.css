@@ -195,6 +195,11 @@
   font-size: 10px;
 }
 
+.sheet-note-flag {
+  font: 600 11px var(--font-body);
+  color: var(--warning);
+}
+
 .sheet-note-sub {
   font-size: 11px;
   color: var(--text-tertiary);
@@ -272,6 +277,8 @@
 .sheet-version-chip.tone-client { border-left-color: var(--client); background: color-mix(in srgb, var(--client) 18%, transparent); }
 .sheet-version-chip.tone-warning { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 18%, transparent); }
 .sheet-version-chip.tone-notes { border-left-color: var(--notes); background: color-mix(in srgb, var(--notes) 18%, transparent); }
+.sheet-version-chip.tone-approved { border-left-color: var(--approved); background: color-mix(in srgb, var(--approved) 18%, transparent); }
+.sheet-version-chip.tone-di { border-left-color: var(--di); background: color-mix(in srgb, var(--di) 18%, transparent); }
 .sheet-version-chip.tone-danger { border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 18%, transparent); }
 .sheet-version-chip.tone-success { border-left-color: var(--success); background: color-mix(in srgb, var(--success) 18%, transparent); }
 
@@ -280,5 +287,7 @@
 .sheet-table td.sheet-status-cell.tone-client { background: color-mix(in srgb, var(--client) 8%, var(--card-bg)); }
 .sheet-table td.sheet-status-cell.tone-warning { background: color-mix(in srgb, var(--warning) 8%, var(--card-bg)); }
 .sheet-table td.sheet-status-cell.tone-notes { background: color-mix(in srgb, var(--notes) 8%, var(--card-bg)); }
+.sheet-table td.sheet-status-cell.tone-approved { background: color-mix(in srgb, var(--approved) 8%, var(--card-bg)); }
+.sheet-table td.sheet-status-cell.tone-di { background: color-mix(in srgb, var(--di) 8%, var(--card-bg)); }
 .sheet-table td.sheet-status-cell.tone-danger { background: color-mix(in srgb, var(--danger) 8%, var(--card-bg)); }
 .sheet-table td.sheet-status-cell.tone-success { background: color-mix(in srgb, var(--success) 8%, var(--card-bg)); }
