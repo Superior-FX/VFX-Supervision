@@ -28,6 +28,7 @@ export const STATUS_FILLS = {
   client: { hex: "CFFAFE", label: "Pending Client Review" },
   warning: { hex: "FEF3C7", label: "WIP" },
   danger: { hex: "FDE2E1", label: "Needs Revision" },
+  notes: { hex: "FFEDD5", label: "Client Notes" },
   success: { hex: "D1FAE5", label: "Final" },
 };
 

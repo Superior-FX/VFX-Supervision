@@ -8,6 +8,11 @@
 //      internally, now waiting on the client) -> final or needs_revision
 //   final -> pending (anyone but an Artist clicks Unfinal on the task in
 //      Post Reports; it goes back into Review & Dailies)
+//   pending / comp_approved / client_review / final -> client_notes
+//      (automatic: the client left notes, other than Approved, on the
+//      submitted version — see lib/clientNotesSync.js) -> wip via Resume,
+//      same as needs_revision. Keeps a version with client notes from being
+//      sent or delivered again.
 export const TASK_STATUSES = {
   assigned: { label: "Assigned", tone: null },
   wip: { label: "WIP", tone: "warning" },
@@ -15,6 +20,7 @@ export const TASK_STATUSES = {
   comp_approved: { label: "Comp Approved", tone: "info" },
   client_review: { label: "Pending Client Review", tone: "client" },
   needs_revision: { label: "Needs Revision", tone: "danger" },
+  client_notes: { label: "Client Notes", tone: "notes" },
   final: { label: "Final", tone: "success" },
 };
 
@@ -24,6 +30,11 @@ export const TASK_STATUSES = {
 // Review & Dailies, where the Final / Revise call is made.
 export function isInReview(status) {
   return status === "pending" || status === "comp_approved" || status === "client_review";
+}
+
+// Sent back for more work: by us (Needs Revision) or by the client's notes.
+export function isRevision(status) {
+  return status === "needs_revision" || status === "client_notes";
 }
 
 export function taskStatusInfo(status) {
@@ -67,6 +78,7 @@ export function statusSince(task) {
 // artist's on that shot) needs to collapse down to one status badge.
 export function aggregateTaskStatus(tasks) {
   const statuses = tasks.map((t) => t.status || "assigned");
+  if (statuses.includes("client_notes")) return taskStatusInfo("client_notes");
   if (statuses.includes("needs_revision")) return taskStatusInfo("needs_revision");
   if (statuses.includes("wip")) return taskStatusInfo("wip");
   if (statuses.includes("pending")) return taskStatusInfo("pending");
@@ -82,7 +94,7 @@ export function aggregateTaskStatus(tasks) {
 // wip in "progress" (the artist needs to keep working on it either way);
 // its box gets an extra highlight in Shot Board rather than its own column.
 export function boardColumnForStatus(status) {
-  if (status === "wip" || status === "needs_revision") return "progress";
+  if (status === "wip" || isRevision(status)) return "progress";
   if (isInReview(status)) return "review";
   if (status === "final") return "final";
   return "bidding";
@@ -95,7 +107,7 @@ export function boardColumnForStatus(status) {
 export function shotBoardColumn(tasks) {
   const statuses = tasks.map((t) => t.status || "assigned");
   if (statuses.length === 0) return "bidding";
-  if (statuses.includes("needs_revision") || statuses.includes("wip")) return "progress";
+  if (statuses.some(isRevision) || statuses.includes("wip")) return "progress";
   if (statuses.some(isInReview)) return "review";
   if (statuses.every((s) => s === "final")) return "final";
   return "bidding";

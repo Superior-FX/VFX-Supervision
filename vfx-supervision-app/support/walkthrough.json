@@ -179,7 +179,7 @@
         {
           "id": "artist-revise",
           "title": "Handle a revision",
-          "body": "When a supervisor sends a shot back, the task turns **Needs Revision**. Read their notes in the Shot Viewer, click **Resume** in **Artist Report** (back to **WIP**), make the fixes, and submit a new version from **Upload Shot**.\n\nWhen a supervisor finals it, the task shows **Final**. You're done."
+          "body": "When a supervisor sends a shot back, the task turns **Needs Revision**. If the client left notes on it, it turns **Client Notes** instead; handle it the same way. Read their notes in the Shot Viewer, click **Resume** in **Artist Report** (back to **WIP**), make the fixes, and submit a new version from **Upload Shot**.\n\nWhen a supervisor finals it, the task shows **Final**. You're done."
         }
       ]
     },
@@ -209,7 +209,7 @@
         {
           "id": "review-decide",
           "title": "Revise or Final",
-          "body": "- **Revise** sends it back to the artist as **Needs Revision**. Whatever is typed in **Supe notes** is saved along with Revise, Client Review, or Final, so you don't need to click **Save note** first.\n- **Final** (VFX Supervisors and Admins) marks the task **Final**.\n- A **Comp Supervisor** sees **Comp Approve** instead: the task becomes **Comp Approved — awaiting VFX Sup**, and a VFX Supervisor gives the last Final.\n- **Client Review** (VFX Supervisors and Admins) approves it internally and marks it **Pending Client Review**. It stays in Review & Dailies, and on **Client Review** you can tick **Pending client review only** to pick these for a client link. When the client has answered, click **Final** or **Revise**.\n- **Unfinal**: a finaled task shows an **Unfinal** button on the **Shots** tab of Post Reports and in the Dashboard's right-click tasks dialog (click **Save** there to keep it). It sends the task back to Review & Dailies as **Pending**. Anyone except Artists can use it.\n\nProducers and Post-Supervisors can watch and read everything but can't Revise or Final."
+          "body": "- **Revise** sends it back to the artist as **Needs Revision**. Whatever is typed in **Supe notes** is saved along with Revise, Client Review, or Final, so you don't need to click **Save note** first.\n- **Final** (VFX Supervisors and Admins) marks the task **Final**.\n- A **Comp Supervisor** sees **Comp Approve** instead: the task becomes **Comp Approved — awaiting VFX Sup**, and a VFX Supervisor gives the last Final.\n- **Client Review** (VFX Supervisors and Admins) approves it internally and marks it **Pending Client Review**. It stays in Review & Dailies, and on **Client Review** you can tick **Pending client review only** to pick these for a client link. When the client has answered, click **Final** or **Revise**. If the client leaves notes that aren't **Approved**, the task turns **Client Notes** by itself within about a minute, so that version can't be sent or delivered again by mistake.\n- **Unfinal**: a finaled task shows an **Unfinal** button on the **Shots** tab of Post Reports and in the Dashboard's right-click tasks dialog (click **Save** there to keep it). It sends the task back to Review & Dailies as **Pending**. Anyone except Artists can use it.\n\nProducers and Post-Supervisors can watch and read everything but can't Revise or Final."
         },
         {
           "id": "review-hq",
@@ -248,7 +248,7 @@
         {
           "id": "status-lifecycle",
           "title": "Task statuses at a glance",
-          "body": "| Status | Meaning |\n|---|---|\n| **Assigned** | Pushed to the artist, not started |\n| **WIP** | Artist clicked Start or Resume |\n| **Pending** | Submitted, waiting on a supervisor |\n| **Comp Approved** | Comp Supervisor approved, waiting on the VFX Supervisor |\n| **Pending Client Review** | Approved internally, waiting on the client |\n| **Needs Revision** | Sent back with notes |\n| **Final** | Approved and done |"
+          "body": "| Status | Meaning |\n|---|---|\n| **Assigned** | Pushed to the artist, not started |\n| **WIP** | Artist clicked Start or Resume |\n| **Pending** | Submitted, waiting on a supervisor |\n| **Comp Approved** | Comp Supervisor approved, waiting on the VFX Supervisor |\n| **Pending Client Review** | Approved internally, waiting on the client |\n| **Needs Revision** | Sent back with notes |\n| **Client Notes** | The client left notes (anything but Approved) on this version; set automatically, works like Needs Revision |\n| **Final** | Approved and done |"
         }
       ]
     },

@@ -245,6 +245,7 @@
 .edit-clip-status.tone-accent { background: var(--accent); }
 .edit-clip-status.tone-info { background: var(--info); }
 .edit-clip-status.tone-client { background: var(--client); }
+.edit-clip-status.tone-notes { background: var(--notes); }
 
 .edit-playhead {
   position: absolute;

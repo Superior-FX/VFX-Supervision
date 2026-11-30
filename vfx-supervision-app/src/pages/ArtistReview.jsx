@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import AnnotatedPlayer from "../components/AnnotatedPlayer.jsx";
 import FolderStatusBanner from "../components/FolderStatusBanner.jsx";
 import ViewSelect from "../components/ViewSelect.jsx";
-import { taskStatusInfo } from "../data/taskStatus.js";
+import { isRevision, taskStatusInfo } from "../data/taskStatus.js";
 import { useCurrentArtist } from "../lib/currentArtist.js";
 import { formatVersion } from "../lib/fsAccess.js";
 import { scopedKey, useActiveProject } from "../lib/projects.js";
@@ -45,7 +45,7 @@ export default function ArtistReview() {
     const list = byCode.flatMap((shot) =>
       shot.tasks.filter((t) => t.reviewFile && hasAssignee(t, currentArtist.name)).map((task) => ({ shot, task }))
     );
-    const revisionRank = (e) => (e.task.status === "needs_revision" ? 0 : 1);
+    const revisionRank = (e) => (isRevision(e.task.status) ? 0 : 1);
     return list.sort(
       (a, b) => revisionRank(a) - revisionRank(b) || codeRank.get(a.shot.id) - codeRank.get(b.shot.id)
     );

@@ -50,7 +50,16 @@ export function loadProjectShots(projectId) {
 
 export function computeProjectStats(shots) {
   const tasks = shots.flatMap((shot) => shot.tasks.map((task) => ({ shot, task })));
-  const byStatus = { assigned: 0, wip: 0, pending: 0, comp_approved: 0, client_review: 0, needs_revision: 0, final: 0 };
+  const byStatus = {
+    assigned: 0,
+    wip: 0,
+    pending: 0,
+    comp_approved: 0,
+    client_review: 0,
+    needs_revision: 0,
+    client_notes: 0,
+    final: 0,
+  };
   for (const { task } of tasks) byStatus[task.status in byStatus ? task.status : "assigned"]++;
 
   const weekAgo = Date.now() - 7 * DAY_MS;
@@ -70,6 +79,8 @@ export function computeProjectStats(shots) {
     taskCount: tasks.length,
     byStatus,
     inReview: byStatus.pending + byStatus.comp_approved + byStatus.client_review,
+    // Sent back for more work, by us or by the client's notes.
+    revise: byStatus.needs_revision + byStatus.client_notes,
     finalPct: tasks.length ? Math.round((byStatus.final / tasks.length) * 100) : 0,
     shotsFinal: shots.filter(isShotFinal).length,
     overdueShots: shots.filter(isShotOverdue).length,
@@ -87,7 +98,8 @@ export const STATUS_COLORS = {
   comp_approved: "var(--info)",
   client_review: "var(--client)",
   needs_revision: "var(--danger)",
+  client_notes: "var(--notes)",
   final: "var(--success)",
 };
 
-export const STATUS_ORDER = ["final", "client_review", "comp_approved", "pending", "wip", "needs_revision", "assigned"];
+export const STATUS_ORDER = ["final", "client_review", "comp_approved", "pending", "wip", "needs_revision", "client_notes", "assigned"];

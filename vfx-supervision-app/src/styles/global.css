@@ -24,6 +24,8 @@
   --info-soft: #c084fc20;
   --client: #22d3ee;
   --client-soft: #22d3ee20;
+  --notes: #fb923c;
+  --notes-soft: #fb923c20;
 
   --font-display: "Archivo Black", sans-serif;
   --font-body: "Space Grotesk", sans-serif;
@@ -97,6 +99,11 @@ body {
 .pill-client {
   border-color: var(--client);
   color: var(--client);
+}
+
+.pill-notes {
+  border-color: var(--notes);
+  color: var(--notes);
 }
 
 .btn {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { boardColumnForStatus, isInReview } from "../data/taskStatus.js";
+import { boardColumnForStatus, isInReview, isRevision } from "../data/taskStatus.js";
 import { buildTaskUploadPath } from "../lib/folderPath.js";
 import { computeImportance } from "../lib/importance.js";
 import { scopedKey, useActiveProject } from "../lib/projects.js";
@@ -92,7 +92,7 @@ export default function ShotBoard() {
                   const groupKey = `${col.id}:${shot.id}`;
                   const isExpanded = expandedGroups.includes(groupKey);
                   const importance = computeImportance(shot);
-                  const anyNeedsRevision = tasks.some((t) => t.status === "needs_revision");
+                  const anyNeedsRevision = tasks.some((t) => isRevision(t.status));
                   return (
                     <div
                       key={groupKey}
@@ -119,7 +119,7 @@ export default function ShotBoard() {
                       {isExpanded && (
                         <div className="board-card-tasks" onClick={(e) => e.stopPropagation()}>
                           {tasks.map((task) => {
-                            const needsRevision = task.status === "needs_revision";
+                            const needsRevision = isRevision(task.status);
                             const uploadPath = buildTaskUploadPath({
                               show: project?.showCode,
                               scene: shot.scene,
@@ -131,7 +131,11 @@ export default function ShotBoard() {
                                 <span className="board-card-task">
                                   {task.type}
                                   {needsRevision && (
-                                    <span className="pill pill-danger board-card-revision-pill">Revise</span>
+                                    <span
+                                      className={`pill ${task.status === "client_notes" ? "pill-notes" : "pill-danger"} board-card-revision-pill`}
+                                    >
+                                      {task.status === "client_notes" ? "Client notes" : "Revise"}
+                                    </span>
                                   )}
                                 </span>
                                 <span className="board-card-meta">{assigneeSummary(task)}</span>

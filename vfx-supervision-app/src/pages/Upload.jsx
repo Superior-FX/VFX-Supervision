@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import FolderStatusBanner from "../components/FolderStatusBanner.jsx";
-import { withStatus } from "../data/taskStatus.js";
+import { isRevision, withStatus } from "../data/taskStatus.js";
 import { useCurrentArtist } from "../lib/currentArtist.js";
 import { generateReviewProxy, generateSequenceReviewProxy, isProxyableFrame } from "../lib/ffmpeg.js";
 import { buildTaskReviewPath, buildTaskUploadPath, padScene } from "../lib/folderPath.js";
@@ -112,7 +112,7 @@ export default function Upload() {
   const notStartedTasks = currentArtist
     ? sortByShotCode(postReports).flatMap((shot) =>
         shot.tasks
-          .filter((t) => myTask(t) && (t.status === "assigned" || t.status === "needs_revision"))
+          .filter((t) => myTask(t) && (t.status === "assigned" || isRevision(t.status)))
           .map((task) => ({ shot, task }))
       )
     : [];
@@ -590,7 +590,11 @@ export default function Upload() {
                 {notStartedTasks.map(({ shot, task }) => (
                   <li key={task.id}>
                     <span className="mono">{shot.shotCode}</span> — {task.type}
-                    {task.status === "needs_revision" && <span className="upload-not-started-tag">needs revision</span>}
+                    {isRevision(task.status) && (
+                      <span className="upload-not-started-tag">
+                        {task.status === "client_notes" ? "client notes" : "needs revision"}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

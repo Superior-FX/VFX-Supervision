@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { aggregateTaskStatus, taskStatusInfo, withStatus } from "../data/taskStatus.js";
+import { aggregateTaskStatus, isRevision, taskStatusInfo, withStatus } from "../data/taskStatus.js";
 import { useCurrentArtist } from "../lib/currentArtist.js";
 import { computeImportance } from "../lib/importance.js";
 import { scopedKey, useActiveProject } from "../lib/projects.js";
@@ -130,7 +130,7 @@ export default function ArtistReport() {
                                   Start
                                 </span>
                               )}
-                              {task.status === "needs_revision" && (
+                              {isRevision(task.status) && (
                                 <span
                                   className="btn btn-danger artist-report-action-btn artist-report-start"
                                   onClick={() => setTaskStatus(shot.id, task.id, "wip")}

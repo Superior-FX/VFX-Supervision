@@ -5,7 +5,7 @@ import { useRole } from "../lib/role.js";
 import { useProjectFolder } from "../lib/useProjectFolder.js";
 import { getVersion, subscribeAny } from "../lib/sharedStore.js";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { aggregateTaskStatus, isInReview, statusSince, taskStatusInfo } from "../data/taskStatus.js";
+import { aggregateTaskStatus, isInReview, isRevision, statusSince, taskStatusInfo } from "../data/taskStatus.js";
 import { padScene } from "../lib/folderPath.js";
 import { formatVersion } from "../lib/fsAccess.js";
 import { computeImportance } from "../lib/importance.js";
@@ -37,6 +37,7 @@ const STATUS_LABELS = {
   client_review: "Client review",
   wip: "WIP",
   needs_revision: "Revise",
+  client_notes: "Client notes",
   assigned: "Not started",
 };
 
@@ -129,7 +130,7 @@ function Overview({ projects, activeId, onOpen }) {
     (acc, { stats }) => ({
       shots: acc.shots + stats.shotCount,
       review: acc.review + stats.inReview,
-      revise: acc.revise + stats.byStatus.needs_revision,
+      revise: acc.revise + stats.revise,
       overdue: acc.overdue + stats.overdueShots,
       finaled: acc.finaled + stats.finaledThisWeek,
     }),
@@ -179,9 +180,7 @@ function Overview({ projects, activeId, onOpen }) {
                 <span className="dash-pct">{stats.taskCount ? `${stats.finalPct}%` : "—"}</span>
               </span>
               <span className={`dash-num${stats.inReview ? " tone-accent" : ""}`}>{stats.inReview}</span>
-              <span className={`dash-num${stats.byStatus.needs_revision ? " tone-danger" : ""}`}>
-                {stats.byStatus.needs_revision}
-              </span>
+              <span className={`dash-num${stats.revise ? " tone-danger" : ""}`}>{stats.revise}</span>
               <span className={`dash-num${stats.overdueShots ? " tone-danger" : ""}`}>{stats.overdueShots}</span>
               <span className="dash-delivery">
                 {project.deliveryDate && <span className="mono">{project.deliveryDate}</span>}
@@ -309,7 +308,7 @@ function ProjectView({ project, onBack }) {
     .sort((a, b) => (a.since ?? "9").localeCompare(b.since ?? "9"));
 
   const revisions = taskRows
-    .filter(({ task }) => task.status === "needs_revision")
+    .filter(({ task }) => isRevision(task.status))
     .map((row) => ({ ...row, since: statusSince(row.task) }))
     .sort((a, b) => (a.since ?? "9").localeCompare(b.since ?? "9"));
 
@@ -319,7 +318,7 @@ function ProjectView({ project, onBack }) {
     for (const { task } of taskRows) {
       if (task.status === "final") continue;
       for (const name of getAssignees(task)) {
-        if (!map.has(name)) map.set(name, { assigned: 0, wip: 0, pending: 0, comp_approved: 0, client_review: 0, needs_revision: 0, final: 0, total: 0 });
+        if (!map.has(name)) map.set(name, { assigned: 0, wip: 0, pending: 0, comp_approved: 0, client_review: 0, needs_revision: 0, client_notes: 0, final: 0, total: 0 });
         const entry = map.get(name);
         entry[task.status in entry ? task.status : "assigned"]++;
         entry.total++;
@@ -335,7 +334,7 @@ function ProjectView({ project, onBack }) {
       const importance = computeImportance(shot);
       const unassigned = shot.tasks.filter((t) => getAssignees(t).length === 0).length;
       const overdue = isShotOverdue(shot);
-      const revise = shot.tasks.some((t) => t.status === "needs_revision");
+      const revise = shot.tasks.some((t) => isRevision(t.status));
       const reasons = [];
       if (overdue) reasons.push({ label: `Overdue ${shot.dueDate}`, tone: "danger" });
       if (importance.tier === "high") reasons.push({ label: "High importance", tone: "danger" });
@@ -412,7 +411,12 @@ function ProjectView({ project, onBack }) {
           tone={stats.inReview ? "accent" : null}
           onClick={() => navigate("/review")}
         />
-        <Kpi label="Needs revision" value={stats.byStatus.needs_revision} tone={stats.byStatus.needs_revision ? "danger" : null} />
+        <Kpi
+          label="Needs revision"
+          value={stats.revise}
+          sub={stats.byStatus.client_notes ? `${stats.byStatus.client_notes} from client notes` : undefined}
+          tone={stats.revise ? "danger" : null}
+        />
         <Kpi label="Overdue shots" value={stats.overdueShots} tone={stats.overdueShots ? "danger" : null} />
         <Kpi
           label="Unassigned tasks"
@@ -480,7 +484,7 @@ function ProjectView({ project, onBack }) {
           {revisions.length > 0 && <span className="label dash-subhead">Sent back for revision</span>}
           {revisions.map(({ shot, task, since }) => (
             <div className="dash-list-row" key={task.id} onClick={() => openShot(shot)}>
-              <span className="dash-dot" style={{ background: STATUS_COLORS.needs_revision }} />
+              <span className="dash-dot" style={{ background: STATUS_COLORS[task.status] }} />
               <span className="mono dash-list-code">{shot.shotCode}</span>
               <span className="dash-list-main">
                 {task.type}
