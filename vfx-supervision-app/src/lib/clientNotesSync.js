@@ -22,7 +22,9 @@ import * as sharedStore from "./sharedStore.js";
 //   Final. A task already being worked on (WIP, Needs Revision, Client
 //   Notes) is left alone.
 // - Approved only moves Pending, Comp Approved or Pending Client Review, and
-//   only if there are no newer notes on that version.
+//   only if there are no newer notes on that version. It also moves Client
+//   Notes back to Client Approved when nothing on the version counts as
+//   notes any more (the rules for what counts changed after the fact).
 // - The notes have to be newer than when the task got its current status,
 //   so a supervisor who deliberately moves a task on after reading the notes
 //   isn't overridden, and old notes don't flip tasks the first time this runs.
@@ -96,6 +98,12 @@ export function applyClientNotes(shots, feedback) {
           isNewer(latestApproval, task) &&
           !(latestNote !== undefined && isNewer(latestNote, task))
         ) {
+          task = withStatus(task, "client_approved");
+        } else if (task.status === "client_notes" && latestNote === undefined && latestApproval !== undefined) {
+          // Client Notes is only ever set here, by the client's feedback. If
+          // nothing on this version counts as notes any more and the client
+          // approved it (e.g. an Approved with a drawing but no note, which
+          // older rules treated as notes), it goes back to Client Approved.
           task = withStatus(task, "client_approved");
         }
       }
