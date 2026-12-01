@@ -277,6 +277,17 @@ export async function getTaskUploadFolder(rootHandle, { scene, shotCode, taskTyp
   return subdir(taskDir, "render");
 }
 
+// Each submitted version's full-res work lives in its own folder,
+// render/v003/, so a newer render can never overwrite an older version's
+// frames. Anything sitting loose in render/ is from before this rule.
+export const isVersionFolderName = (name) => /^v\d{3,}$/.test(name);
+
+// create: false for read-only lookups — throws NotFoundError when the
+// version has no folder (e.g. it was submitted before version folders).
+export async function getTaskVersionRenderFolder(renderDir, version, { create = true } = {}) {
+  return subdir(renderDir, formatVersion(version), create);
+}
+
 // Resolves the folder a task's review proxy should land in —
 // 03_review/<slug>/, alongside (but separate from) 02_tasks/<slug>/render/,
 // so dailies review never mixes proxies in with submitted source output.
@@ -369,9 +380,11 @@ export async function getPlateFolders(rootHandle, { scene, shotCode }, { create 
 }
 
 // Delivery staging, at the project root next to the scene folders:
-//   submissions/<shot>/full_res/   final full-res frames (added by hand for
-//                                  now — see the render-pipeline to-do)
+//   submissions/<shot>/full_res/   the version's full-res frames, copied
+//                                  from render/v###/ and renamed (delivery.js)
 //   submissions/<shot>/proxy/      the approved review proxy
+//   submissions/<shot>/zzz_superseded/<stamp>/  whatever an earlier send
+//                                  left there, moved aside, never deleted
 export const SUBMISSIONS_FOLDER = "submissions";
 
 export async function getSubmissionFolders(rootHandle, shotCode) {

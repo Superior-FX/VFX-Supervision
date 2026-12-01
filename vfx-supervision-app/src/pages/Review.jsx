@@ -11,13 +11,14 @@ import { versionNotes, withCurrentSupNote } from "../lib/versionNotes.js";
 import { assigneesLabel } from "../lib/taskAssignees.js";
 import { padScene } from "../lib/folderPath.js";
 import {
-  copyFileInto,
   formatVersion,
-  getSubmissionFolders,
   getTaskReviewFolder,
+  getTaskUploadFolder,
   readFileFrom,
   withFolderTimeout,
 } from "../lib/fsAccess.js";
+import { planDelivery, sendSubmission } from "../lib/delivery.js";
+import { listVersionRenderFiles } from "../lib/hqProxy.js";
 import { scopedKey, useActiveProject } from "../lib/projects.js";
 import { hasContent, loadProjectFeedback } from "../lib/reviewFeedback.js";
 import { useRole } from "../lib/role.js";
@@ -291,47 +292,117 @@ export default function Review() {
   };
 
   // Pending DI Approval: builds submissions/<shot>/{full_res,proxy}/ in the
-  // project folder and copies this version's review proxy into proxy/. The
-  // status only changes once the copy has worked.
+  // project folder. The version's full-res files (render/v###/) are checked
+  // for missing / empty frames, renamed <shot>_v###.<frame>.<ext> and
+  // copied into full_res/; its review proxy goes into proxy/. Anything an
+  // earlier send left there is moved to zzz_superseded/, never deleted. The
+  // status only changes once the copy has worked. Logic in lib/delivery.js.
   const [diBusy, setDiBusy] = useState(false);
+  const [diStage, setDiStage] = useState("");
   const [diError, setDiError] = useState("");
-  useEffect(() => setDiError(""), [current?.task.id]);
-  const sendToDi = async () => {
-    if (!current || diBusy) return;
+  // { taskId, plan, legacy, proxyFile } while the supervisor decides
+  // whether to send a version whose frames failed the completeness check.
+  const [diConfirm, setDiConfirm] = useState(null);
+  // What the last send did — stays up after the task leaves the queue.
+  const [diNotice, setDiNotice] = useState("");
+  useEffect(() => {
+    setDiError("");
+    setDiConfirm(null);
+  }, [current?.task.id]);
+
+  // Reads the proxy + the version's full-res files and plans the copy.
+  const prepareDi = async () => {
     const { shot, task } = current;
+    if (folder.status !== "connected" || !folder.rootHandle) {
+      throw new Error("connect the project folder first — the submission folder is made there.");
+    }
+    const taskArgs = { scene: padScene(shot.scene), shotCode: shot.shotCode, taskType: task.type };
+    const reviewDir = await withFolderTimeout(getTaskReviewFolder(folder.rootHandle, taskArgs, { create: false }));
+    let proxyFile;
+    try {
+      proxyFile = await withFolderTimeout(readFileFrom(reviewDir, task.reviewFile));
+    } catch (err) {
+      if (err?.name === "NotFoundError") throw new Error("this version's review proxy isn't in the project folder.");
+      throw err;
+    }
+    const renderRoot = await withFolderTimeout(getTaskUploadFolder(folder.rootHandle, taskArgs));
+    let { files, legacy } = renderRoot ? await listVersionRenderFiles(renderRoot, task.version) : { files: [], legacy: true };
+    // Before version folders, render/ was shared by every version: only the
+    // files recorded for this version count, and with none recorded there's
+    // nothing safe to send (full-res stays a by-hand job for those).
+    if (legacy) {
+      const recorded = new Set(task.sourceFiles?.[task.version]?.names ?? []);
+      files = files.filter((f) => recorded.has(f.name));
+    }
+    const plan = files.length ? planDelivery(shot.shotCode, task.version, files) : null;
+    return { taskId: task.id, plan, legacy, proxyFile };
+  };
+
+  const runDi = async ({ plan, legacy, proxyFile }) => {
+    const { shot, task } = current;
+    const result = await sendSubmission(folder.rootHandle, shot.shotCode, {
+      plan,
+      proxy: { name: task.reviewFile, file: proxyFile },
+      onProgress: (stage, fraction) =>
+        setDiStage(fraction == null ? stage : `${stage} ${Math.round(fraction * 100)}%`),
+    });
+    act("pending_di", {
+      submission: {
+        path: `${result.path}/proxy/${task.reviewFile}`,
+        folder: result.path,
+        version: task.version,
+        at: new Date().toISOString(),
+        fullRes: plan?.items.length
+          ? { ...plan.summary, label: plan.main.label, fromLooseRender: legacy || undefined }
+          : null,
+        problems: plan?.problems.length ? plan.problems : undefined,
+        superseded: result.superseded ?? undefined,
+      },
+    });
+    const what = plan?.items.length
+      ? `${plan.items.length} full-res file${plan.items.length === 1 ? "" : "s"} (${plan.main.label}) + the proxy`
+      : "the proxy only — no full-res files were found for this version, add them by hand";
+    setDiNotice(
+      `${shot.shotCode} ${task.type} ${formatVersion(task.version)} → ${result.path}/: ${what}.` +
+        (legacy && plan?.items.length
+          ? " Taken from the loose files in render/ recorded for this version — check they're the right frames."
+          : "") +
+        (result.superseded ? ` The earlier submission was moved to ${result.superseded}/.` : "")
+    );
+  };
+
+  const withDiBusy = async (work) => {
+    if (!current || diBusy) return;
     setDiBusy(true);
     setDiError("");
+    setDiNotice("");
     try {
-      if (folder.status !== "connected" || !folder.rootHandle) {
-        throw new Error("connect the project folder first — the submission folder is made there.");
-      }
-      const reviewDir = await withFolderTimeout(
-        getTaskReviewFolder(
-          folder.rootHandle,
-          { scene: padScene(shot.scene), shotCode: shot.shotCode, taskType: task.type },
-          { create: false }
-        )
-      );
-      const file = await withFolderTimeout(readFileFrom(reviewDir, task.reviewFile));
-      const { proxyDir, path } = await withFolderTimeout(getSubmissionFolders(folder.rootHandle, shot.shotCode));
-      await copyFileInto(proxyDir, task.reviewFile, file);
-      act("pending_di", {
-        submission: {
-          path: `${path}/proxy/${task.reviewFile}`,
-          version: task.version,
-          at: new Date().toISOString(),
-        },
-      });
+      await work();
     } catch (err) {
-      setDiError(
-        `Couldn't build the submission folder: ${
-          err?.name === "NotFoundError" ? "this version's review proxy isn't in the project folder." : err?.message ?? err
-        }`
-      );
+      setDiError(`Couldn't build the submission folder: ${err?.message ?? err}`);
     } finally {
       setDiBusy(false);
+      setDiStage("");
     }
   };
+
+  const sendToDi = () =>
+    withDiBusy(async () => {
+      setDiStage("Checking the full-res files…");
+      const prepared = await prepareDi();
+      if (prepared.plan?.problems.length) {
+        setDiConfirm(prepared);
+        return;
+      }
+      await runDi(prepared);
+    });
+
+  const sendToDiAnyway = () =>
+    withDiBusy(async () => {
+      const prepared = diConfirm;
+      setDiConfirm(null);
+      if (prepared?.taskId === current?.task.id) await runDi(prepared);
+    });
 
   const shownNotes = current ? versionNotes(current.task, shownVersion) : {};
 
@@ -440,11 +511,11 @@ export default function Review() {
               )}
               {canSendToDi(current.task.status) && current.task.reviewFile && (
                 <div
-                  className={`btn btn-secondary${diBusy ? " is-disabled" : ""}`}
-                  onClick={sendToDi}
-                  title="Client approved: copy this version's proxy into submissions/<shot>/proxy/ and wait on DI"
+                  className={`btn btn-secondary${diBusy || diConfirm ? " is-disabled" : ""}`}
+                  onClick={diConfirm ? undefined : sendToDi}
+                  title="Client approved: copy this version's full-res frames + proxy into submissions/<shot>/ and wait on DI"
                 >
-                  {diBusy ? "Building submission…" : "Pending DI Approval"}
+                  {diBusy ? diStage || "Building submission…" : "Pending DI Approval"}
                 </div>
               )}
               {canFinal(current.task.status) && (
@@ -459,7 +530,35 @@ export default function Review() {
             </>
           )}
         </div>
+        {diConfirm && (
+          <div className="review-di-confirm">
+            <span className="review-di-confirm-title">
+              {formatVersion(current.task.version)}'s full-res files failed the completeness check:
+            </span>
+            <ul>
+              {diConfirm.plan.problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+            <div className="review-di-confirm-actions">
+              <div className="btn btn-secondary" onClick={() => setDiConfirm(null)}>
+                Cancel
+              </div>
+              <div className="btn btn-primary" onClick={sendToDiAnyway}>
+                Send anyway
+              </div>
+            </div>
+          </div>
+        )}
         {diError && <div className="review-di-error">{diError}</div>}
+        {diNotice && (
+          <div className="review-di-notice">
+            <span>{diNotice}</span>
+            <span className="review-di-notice-close" onClick={() => setDiNotice("")} title="Dismiss">
+              ×
+            </span>
+          </div>
+        )}
       </>
     ) : (
       <div className="review-viewing-other">

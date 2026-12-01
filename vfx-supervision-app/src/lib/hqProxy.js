@@ -16,7 +16,7 @@
 //
 // Frame numbers are 0-based internally (frame i of the 24fps proxy) and
 // shown 1-based, same as the player.
-import { formatVersion, proxyName } from "./fsAccess.js";
+import { formatVersion, getTaskVersionRenderFolder, isVersionFolderName, proxyName } from "./fsAccess.js";
 import { isProxyableFrame } from "./ffmpeg.js";
 import { groupSequenceFiles } from "./sequenceGrouping.js";
 
@@ -59,24 +59,40 @@ export function uhqLabel(render) {
 const VIDEO_EXTS = new Set(["mp4", "mov", "mxf", "avi", "mkv", "m4v", "webm"]);
 const isVideo = (file) => VIDEO_EXTS.has(file.name.split(".").pop().toLowerCase());
 
-// Every file under dir (render/ can hold a sequence in a subfolder when it
-// was rendered straight there), a couple of levels deep.
-async function listFiles(dir, depth = 2) {
+// Every file under dir (a sequence can sit in a subfolder when it was
+// rendered straight there), a couple of levels deep. skipVersionFolders:
+// for the loose files in render/ itself, without every version's folder.
+async function listFiles(dir, depth = 2, { skipVersionFolders = false } = {}) {
   const files = [];
-  for await (const [, handle] of dir.entries()) {
+  for await (const [name, handle] of dir.entries()) {
     if (handle.kind === "file") files.push(await handle.getFile());
-    else if (depth > 0) files.push(...(await listFiles(handle, depth - 1)));
+    else if (depth > 0 && !(skipVersionFolders && isVersionFolderName(name))) {
+      files.push(...(await listFiles(handle, depth - 1)));
+    }
   }
   return files;
 }
 
-// Finds the full-res render a task's current version was submitted as.
-// Uses the names recorded at upload when there are any; older submissions
-// fall back to the newest video (vid) or the longest image sequence (seq)
-// in render/. Returns { kind, label, file } | { kind, label, frames } or
-// throws with a readable reason.
+// The files a version was submitted as: its own render/v###/ folder, or —
+// for versions submitted before version folders — whatever is loose in
+// render/. { files, legacy }.
+export async function listVersionRenderFiles(renderDir, version) {
+  try {
+    const versionDir = await getTaskVersionRenderFolder(renderDir, version, { create: false });
+    return { files: await listFiles(versionDir), legacy: false };
+  } catch (err) {
+    if (err?.name !== "NotFoundError" && err?.name !== "TypeMismatchError") throw err;
+  }
+  return { files: await listFiles(renderDir, 2, { skipVersionFolders: true }), legacy: true };
+}
+
+// Finds the full-res render a task's current version was submitted as, in
+// its render/v###/ folder (or loose in render/ for older submissions). Uses
+// the names recorded at upload when there are any, else the newest video
+// (vid) or the longest image sequence (seq). Returns { kind, label, file } |
+// { kind, label, frames } or throws with a readable reason.
 export async function findTaskSource(renderDir, task) {
-  const all = await listFiles(renderDir);
+  const { files: all } = await listVersionRenderFiles(renderDir, task.version);
   const recorded = task.sourceFiles?.[task.version];
   let kind = proxyKind(task.reviewFile) ?? recorded?.kind ?? null;
 

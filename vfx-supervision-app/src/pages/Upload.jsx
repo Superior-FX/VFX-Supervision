@@ -14,6 +14,7 @@ import {
   proxyName,
   getTaskReviewFolder,
   getTaskUploadFolder,
+  getTaskVersionRenderFolder,
   isFsAccessSupported,
   latestProxyVersionIn,
   pickSequenceFolder,
@@ -85,8 +86,8 @@ export default function Upload() {
   // removes its proxy too. The most recent one is what Review & Dailies plays.
   const [sessionProxies, setSessionProxies] = useState([]);
   const reviewFileName = sessionProxies.at(-1)?.name ?? null;
-  // Versioning applies to review proxies only — renders always go straight
-  // into render/. "up" (the default) gives this submission's proxy the next
+  // Each submission's renders go into their own render/v###/ folder and its
+  // proxy gets the same number. "up" (the default) takes the next
   // version number; "overwrite" reuses the latest number and, on Submit,
   // deletes that version's old proxy. Overwrite needs an approval click
   // first. sessionVersion locks once the first file is uploaded.
@@ -95,6 +96,7 @@ export default function Upload() {
   const [overwriteApproved, setOverwriteApproved] = useState(false);
   const [sessionVersion, setSessionVersion] = useState(null);
   // { renderDir, reviewDir } for this submission, set with sessionVersion.
+  // renderDir is the version's own folder, render/v###/.
   const [sessionDirs, setSessionDirs] = useState(null);
   const supported = isFsAccessSupported();
 
@@ -239,25 +241,27 @@ export default function Upload() {
     setUploadProgress(fraction);
   };
 
-  // Resolves render/ + the review folder and which proxy version this
-  // upload belongs to. Nothing is written yet — the picker can still be
-  // cancelled.
+  // Resolves the version this upload belongs to, its render/v###/ folder
+  // and the review folder. Only the folders are made — the picker has
+  // already closed by now, and nothing is copied yet.
   const resolveDestination = async () => {
     const ok = await ensurePermission(rootHandle);
     if (!ok) throw new Error("Project folder access was denied.");
-    const renderDir = await getTaskUploadFolder(rootHandle, taskFolderArgs());
+    const renderRoot = await getTaskUploadFolder(rootHandle, taskFolderArgs());
     const reviewDir = await getTaskReviewFolder(rootHandle, taskFolderArgs());
-    if (!renderDir || !reviewDir) throw new Error(`No folder is set up for "${selectedTask.type}" yet.`);
+    if (!renderRoot || !reviewDir) throw new Error(`No folder is set up for "${selectedTask.type}" yet.`);
 
-    if (sessionVersion != null) return { renderDir, reviewDir, version: sessionVersion };
+    if (sessionVersion != null) return { ...sessionDirs, version: sessionVersion };
     const latest = Math.max(await latestProxyVersionIn(reviewDir, selectedShot.shotCode), selectedTask.version ?? 0);
     setDiskLatestVersion(latest);
+    let version = latest + 1;
     if (versionMode === "overwrite") {
       if (latest === 0) throw new Error("There's no earlier version to overwrite yet.");
       if (!overwriteApproved) throw new Error(`Approve the overwrite of ${formatVersion(latest)} first.`);
-      return { renderDir, reviewDir, version: latest };
+      version = latest;
     }
-    return { renderDir, reviewDir, version: latest + 1 };
+    const renderDir = await getTaskVersionRenderFolder(renderRoot, version);
+    return { renderDir, reviewDir, version };
   };
 
   // Called once the artist has actually picked something: locks the rest
@@ -300,8 +304,8 @@ export default function Upload() {
       reportProgress("Finding the task folders…");
       const dest = await resolveDestination();
       beginSession(dest);
-      // A video already sitting in render/ (e.g. rendered straight there)
-      // doesn't need copying — it's used where it is.
+      // A video already sitting in this version's render/v###/ (rendered
+      // straight there) doesn't need copying — it's used where it is.
       const inPlace = (await dest.renderDir.resolve(handle)) !== null;
       let created = false;
       if (!inPlace) {
@@ -361,9 +365,9 @@ export default function Upload() {
         return;
       }
       beginSession(dest);
-      // Frames already inside render/ (rendered straight there, or into a
-      // subfolder of it) are used where they are — copying them onto
-      // themselves would be pointless.
+      // Frames already inside this version's render/v###/ (rendered straight
+      // there, or into a subfolder of it) are used where they are — copying
+      // them onto themselves would be pointless.
       const inPlace = (await dest.renderDir.resolve(folderHandle)) !== null;
       const groups = groupSequenceFiles(files);
       const created = new Set();
@@ -485,9 +489,18 @@ export default function Upload() {
           .removeEntry(render.folder, { recursive: true })
           .catch(logCleanupError(render.folder));
       }
+      // The version's render folder now holds only this submission's files,
+      // so delivery never picks up frames from the render it replaced.
+      // Subfolders are left alone (frames rendered straight into one).
+      const submitted = new Set(selectedFiles.flatMap((f) => f.names));
+      const stale = [];
+      for await (const [name, handle] of sessionDirs.renderDir.entries()) {
+        if (handle.kind === "file" && !submitted.has(name)) stale.push(name);
+      }
+      for (const name of stale) await sessionDirs.renderDir.removeEntry(name).catch(logCleanupError(name));
     }
     // Which submitted files the proxy was made from, so a supervisor's HQ
-    // render later uses exactly those (render/ is shared across versions).
+    // render (and delivery) later use exactly those.
     const proxied = sessionProxies.at(-1);
     const proxiedEntry = proxied && selectedFiles.find((f) => f.id === proxied.sourceId);
     const sourceRecord = proxiedEntry
@@ -679,7 +692,7 @@ export default function Upload() {
               <span className="label">Upload</span>
               {uploadPath && (
                 <span className="upload-destination-path mono">
-                  Renders → {uploadPath}
+                  Renders → {uploadPath}/{formatVersion(plannedVersion)}
                   {reviewPath && (
                     <>
                       <br />
