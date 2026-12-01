@@ -1,0 +1,160 @@
+.delivery {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 32px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.delivery-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.delivery-title {
+  font: 600 12px var(--font-mono);
+  color: var(--text-primary);
+  letter-spacing: 0.5px;
+}
+
+.delivery-intro {
+  padding: 14px 16px;
+  font: 13px var(--font-body);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.delivery-intro strong {
+  color: var(--text-primary);
+}
+
+.delivery-error {
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.delivery-notice {
+  padding: 12px 16px;
+  font-size: 13px;
+  border-left: 3px solid var(--di);
+  display: flex;
+  gap: 10px;
+}
+
+.delivery-notice span:first-child {
+  flex: 1;
+}
+
+.delivery-notice-close {
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.delivery-section {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.delivery-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.delivery-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.delivery-empty {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.delivery-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.delivery-row {
+  display: grid;
+  grid-template-columns: 24px 80px 110px 1.2fr 1.6fr 100px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.delivery-row-head {
+  font-size: 11px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  cursor: default;
+}
+
+.delivery-thumb {
+  width: 80px;
+  height: 45px;
+  object-fit: cover;
+  border-radius: 3px;
+  background: var(--bg-elevated, rgba(255, 255, 255, 0.04));
+  display: block;
+}
+
+.delivery-task,
+.delivery-fullres > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.delivery-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.delivery-past {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.delivery-past-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.delivery-past-name {
+  font-weight: 600;
+}
+
+.delivery-past-meta {
+  flex: 1;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.delivery-past-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

@@ -2,6 +2,8 @@
 //
 //   planDelivery()   pure — which files go, what they're renamed to, and
 //                    what's wrong with them (the completeness check)
+//   createDelivery() the Delivery page: moves the picked shots out of
+//                    submissions/<shot>/ into deliveries/<date>/<shot>/
 //   sendSubmission() does it on disk: moves anything an earlier send left
 //                    aside into zzz_superseded/<stamp>/, copies the full-res
 //                    files into full_res/ and the review proxy into proxy/
@@ -10,7 +12,7 @@
 // <shot>_v003.1001.exr (frame numbers and their padding kept) or
 // <shot>_v003.mov; anything else submitted alongside it keeps its own name
 // behind the same prefix, <shot>_v003_<name>.
-import { copyFileInto, formatVersion, getSubmissionFolders } from "./fsAccess.js";
+import { copyFileInto, formatVersion, getSubmissionFolders, SUBMISSIONS_FOLDER } from "./fsAccess.js";
 
 const VIDEO_EXTS = new Set([".mov", ".mp4", ".mxf", ".avi", ".mkv", ".m4v", ".webm"]);
 
@@ -133,18 +135,21 @@ export function planDelivery(shotCode, version, files) {
 // Moves everything in dir into destDir (made only if there's something to
 // move), then empties dir. Chunked copy + remove — there's no reliable
 // native move for local folders yet (see copyDirRecursive in fsAccess.js).
-async function moveContents(dir, makeDest) {
+// onFile(file) is called after each file lands.
+async function moveContents(dir, makeDest, onFile) {
   const entries = [];
   for await (const entry of dir.entries()) entries.push(entry);
   if (entries.length === 0) return 0;
   const dest = await makeDest();
   for (const [name, handle] of entries) {
     if (handle.kind === "directory") {
-      await moveContents(handle, () => dest.getDirectoryHandle(name, { create: true }));
+      await moveContents(handle, () => dest.getDirectoryHandle(name, { create: true }), onFile);
       await dir.removeEntry(name, { recursive: true });
     } else {
-      await copyFileInto(dest, name, await handle.getFile());
+      const file = await handle.getFile();
+      await copyFileInto(dest, name, file);
       await dir.removeEntry(name);
+      onFile?.(file);
     }
   }
   return entries.length;
@@ -191,4 +196,94 @@ export async function sendSubmission(rootHandle, shotCode, { plan, proxy, onProg
     await copyFileInto(proxyDir, proxy.name, proxy.file);
   }
   return { path, fullResCount: items.length, superseded };
+}
+
+// ── Deliveries ───────────────────────────────────────────────────────────
+// A delivery is the shots sent out together: deliveries/<name>/<shot>/
+// {full_res,proxy}/, moved (not copied) out of submissions/<shot>/, so what
+// is left in submissions/ is always "sent to DI, not delivered yet".
+// zzz_superseded/ stays behind in submissions/<shot>/.
+export const DELIVERIES_FOLDER = "deliveries";
+
+export const isoDay = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+// "2026-12-03", or "2026-12-03_02" when that day already has one (on disk
+// or in the app's records).
+export async function nextDeliveryName(rootHandle, takenNames = [], day = isoDay()) {
+  const taken = new Set(takenNames);
+  try {
+    const dir = await rootHandle.getDirectoryHandle(DELIVERIES_FOLDER);
+    for await (const [name] of dir.entries()) taken.add(name);
+  } catch (err) {
+    if (err?.name !== "NotFoundError") throw err;
+  }
+  if (!taken.has(day)) return day;
+  for (let n = 2; ; n++) {
+    const name = `${day}_${String(n).padStart(2, "0")}`;
+    if (!taken.has(name)) return name;
+  }
+}
+
+async function listDirFiles(dir) {
+  const files = [];
+  for await (const [, handle] of dir.entries()) {
+    if (handle.kind === "file") files.push(await handle.getFile());
+    else files.push(...(await listDirFiles(handle)));
+  }
+  return files;
+}
+
+// shots: [{ shotCode, version }]. Moves each shot in turn and stops at the
+// first failure. Returns { name, path, done: [{ shotCode, fileCount, bytes,
+// summary }], error } — done lists only the shots that really moved, so the
+// caller records exactly those even when a later one failed.
+export async function createDelivery(rootHandle, name, shots, { onProgress } = {}) {
+  const path = `${DELIVERIES_FOLDER}/${name}`;
+  const deliveriesDir = await rootHandle.getDirectoryHandle(DELIVERIES_FOLDER, { create: true });
+  const deliveryDir = await deliveriesDir.getDirectoryHandle(name, { create: true });
+  const done = [];
+  for (const [i, { shotCode, version }] of shots.entries()) {
+    try {
+      const stage = `${shotCode} (${i + 1}/${shots.length})`;
+      onProgress?.(`Moving ${stage}…`);
+      const shotDir = await (await rootHandle.getDirectoryHandle(SUBMISSIONS_FOLDER)).getDirectoryHandle(shotCode);
+      const fullResDir = await shotDir.getDirectoryHandle("full_res", { create: true });
+      const proxyDir = await shotDir.getDirectoryHandle("proxy", { create: true });
+      const fullResFiles = await listDirFiles(fullResDir);
+      const total = fullResFiles.length;
+      let moved = 0;
+      const destShot = () => deliveryDir.getDirectoryHandle(shotCode, { create: true });
+      await moveContents(
+        fullResDir,
+        async () => (await destShot()).getDirectoryHandle("full_res", { create: true }),
+        () => onProgress?.(`Moving ${stage}: ${++moved}/${total} full-res files…`)
+      );
+      await moveContents(proxyDir, async () => (await destShot()).getDirectoryHandle("proxy", { create: true }));
+      const plan = total ? planDelivery(shotCode, version ?? 0, fullResFiles) : null;
+      done.push({
+        shotCode,
+        fileCount: total,
+        bytes: fullResFiles.reduce((n, f) => n + f.size, 0),
+        summary: plan?.summary ?? null,
+      });
+    } catch (err) {
+      const reason = err?.name === "NotFoundError" ? "its submissions folder isn't there" : err?.message ?? String(err);
+      return { name, path, done, error: `${shotCode}: ${reason}` };
+    }
+  }
+  return { name, path, done, error: null };
+}
+
+export function formatFrames(summary) {
+  if (!summary) return "";
+  if (summary.kind === "seq") return `${summary.firstFrame}–${summary.lastFrame} (${summary.frameCount} fr)`;
+  return summary.kind === "vid" ? "video" : "";
+}
+
+export function formatBytes(bytes) {
+  if (!bytes) return "";
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }

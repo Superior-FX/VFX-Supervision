@@ -94,3 +94,8 @@ run `git config core.hooksPath .githooks` from the repo root.
 - 2026-11-29T23:55:13-06:00 — **Will Cox** (Atom-Smasher) — `6dad1de` Shot Viewer: client notes per version, notes hidden once the artist's work on the shot is Final; supe notes stay on their own version
 - 2026-11-30T00:37:38-06:00 — **Will Cox** (Atom-Smasher) — `b0e687d` Bulk Assign in Post Reports; version pills match Tasks + green Client Approved; grey addressed Changes requested; client note timestamps; unnoted drawings don't undo an approval
 - 2026-11-30T00:50:33-06:00 — **Will Cox** (Atom-Smasher) — `45fad16` Move auto Client Notes back to Client Approved when nothing on the version counts as notes any more
+- 2026-11-30T00:52:33-06:00 — **Will Cox** (Atom-Smasher) — `7325c48` SHARED_STATE: log 30e4beb through 45fad16
+- 2026-11-30T00:57:19-06:00 — **Will Cox** (Atom-Smasher) — `8239622` Show submit date + time on submitted versions (spreadsheet, xlsx export, version pickers)
+- 2026-11-30T01:01:12-06:00 — **Will Cox** (Atom-Smasher) — `e28c566` Spreadsheet: numeric date (MM/DD/YYYY) under each submitted version's timestamp
+- 2026-11-30T01:03:46-06:00 — **Will Cox** (Atom-Smasher) — `d2123e8` xlsx export: numeric date (MM/DD/YYYY) alongside each submitted version's timestamp
+- 2026-12-01T01:52:56-06:00 — **Will Cox** (Atom-Smasher) — `916565e` Delivery: versioned render/v###/ folders; Pending DI copies renamed full-res + completeness check

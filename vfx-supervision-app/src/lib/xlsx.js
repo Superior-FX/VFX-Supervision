@@ -37,8 +37,24 @@ function imageExtension(dataUrl) {
 // rows: [[cell, cell, ...], ...] — same order/length as columns
 // cellTier(rowData, colIndex) => "high" | "medium" | null — colors that cell
 // logoBuffer: ArrayBuffer, optional — placed top-right of the title banner
-export async function downloadStyledWorkbook({
-  filename,
+export async function downloadStyledWorkbook({ filename, ...options }) {
+  downloadBlob(await buildStyledWorkbookBlob(options), filename);
+}
+
+export function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// Same workbook as a Blob, for saving somewhere other than Downloads
+// (e.g. into a delivery folder).
+export async function buildStyledWorkbookBlob({
   sheetName = "Sheet1",
   title,
   subtitle,
@@ -142,15 +158,7 @@ export async function downloadStyledWorkbook({
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
+  return new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }
