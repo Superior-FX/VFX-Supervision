@@ -99,3 +99,4 @@ run `git config core.hooksPath .githooks` from the repo root.
 - 2026-11-30T01:01:12-06:00 — **Will Cox** (Atom-Smasher) — `e28c566` Spreadsheet: numeric date (MM/DD/YYYY) under each submitted version's timestamp
 - 2026-11-30T01:03:46-06:00 — **Will Cox** (Atom-Smasher) — `d2123e8` xlsx export: numeric date (MM/DD/YYYY) alongside each submitted version's timestamp
 - 2026-12-01T01:52:56-06:00 — **Will Cox** (Atom-Smasher) — `916565e` Delivery: versioned render/v###/ folders; Pending DI copies renamed full-res + completeness check
+- 2026-12-01T10:26:28-06:00 — **Will Cox** (Atom-Smasher) — `e92725d` Delivery page: move Pending DI shots into deliveries/<date>/<shot>/ with optional delivery sheet
