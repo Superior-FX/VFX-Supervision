@@ -3,6 +3,7 @@ import logo from "../../logo/SuperiorFX_logo_003.jpg";
 import { useClientNotesSync } from "../lib/clientNotesSync.js";
 import { useActiveProject } from "../lib/projects.js";
 import { useRole } from "../lib/role.js";
+import { useTaskIdRepair } from "../lib/taskIdRepair.js";
 import UserBadge from "./UserBadge.jsx";
 import { useLocalStorageState } from "../lib/useLocalStorageState.js";
 import "./Layout.css";
@@ -78,6 +79,8 @@ export default function Layout() {
   const { can, isArtistOnly } = useRole();
   // Flags tasks the client left notes on (only these roles can read them).
   useClientNotesSync(activeProject, can("manage_users"));
+  // Gives a fresh id to any task whose id another shot's task also has.
+  useTaskIdRepair(activeProject, can("manage_users"));
 
   if (!activeProject) {
     return <Navigate to="/" replace />;

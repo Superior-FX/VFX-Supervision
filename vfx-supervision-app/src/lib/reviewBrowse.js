@@ -134,10 +134,32 @@ export function entryKeyFor(task, shot, view) {
   return `${task.id}:${view ?? task.version}`;
 }
 
-// URL params for opening an entry (?task=…&version=N|plate).
+// URL params for opening an entry (?task=…&shot=…&version=N|plate). The
+// shot is carried too, so a task id that ever turns up on two shots still
+// opens the right one.
 export function entryParams(entry) {
-  return entry.view == null ? { task: entry.task.id } : { task: entry.task.id, version: String(entry.view) };
+  const params = { task: entry.task.id, shot: entry.shot.id };
+  return entry.view == null ? params : { ...params, version: String(entry.view) };
 }
+
+// The { shot, task } a ?task= (and ?shot=) link points at: the task on that
+// shot when the link names one, else the first shot with that task id.
+export function findTaskIn(shots, taskId, shotId) {
+  if (!taskId) return null;
+  if (shotId) {
+    const shot = shots.find((s) => s.id === shotId);
+    const task = shot?.tasks.find((t) => t.id === taskId);
+    if (task) return { shot, task };
+  }
+  for (const shot of shots) {
+    const task = shot.tasks.find((t) => t.id === taskId);
+    if (task) return { shot, task };
+  }
+  return null;
+}
+
+// "/review?task=…&shot=…" — the link other pages use to open a task.
+export const taskLink = (path, shot, task) => `${path}?task=${task.id}&shot=${shot.id}`;
 
 // Parses ?version= into a view for this task: null (latest), a number, or "plate".
 export function viewFromParam(param, task) {

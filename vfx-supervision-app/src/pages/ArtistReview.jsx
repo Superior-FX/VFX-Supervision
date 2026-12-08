@@ -16,6 +16,7 @@ import {
   buildEntries,
   entryKeyFor,
   entryParams,
+  findTaskIn,
   formatSubmitted,
   showValueOptions,
   sortValueOptions,
@@ -82,18 +83,11 @@ export default function ArtistReview() {
   const activeShowValue = showOptions.some((o) => o.value === showValue) ? showValue : showOptions[0]?.value ?? "";
   const visible = useMemo(() => applyShow(entries, show, activeShowValue), [entries, show, activeShowValue]);
 
-  const findTask = (id) => {
-    if (!id) return null;
-    for (const shot of postReports) {
-      const task = shot.tasks.find((t) => t.id === id);
-      if (task) return { shot, task };
-    }
-    return null;
-  };
+  const findTask = (id) => findTaskIn(postReports, id);
 
   // A VIEW link or a pick from the list wins, then the last shot looked at,
   // then the top of the list.
-  const requested = findTask(searchParams.get("task"));
+  const requested = findTaskIn(postReports, searchParams.get("task"), searchParams.get("shot"));
   const entry =
     requested ?? findTask(lastTaskId) ?? (visible[0] ? { shot: visible[0].shot, task: visible[0].task } : null);
   const urlView = requested

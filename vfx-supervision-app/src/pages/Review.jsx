@@ -28,6 +28,7 @@ import {
   buildEntries,
   entryKeyFor,
   entryParams,
+  findTaskIn,
   formatSubmitted,
   showValueOptions,
   sortValueOptions,
@@ -94,19 +95,10 @@ export default function Review() {
   const activeShowValue = showOptions.some((o) => o.value === showValue) ? showValue : showOptions[0]?.value ?? "";
   const visible = useMemo(() => applyShow(entries, show, activeShowValue), [entries, show, activeShowValue]);
 
-  const findTask = (id) => {
-    if (!id) return null;
-    for (const shot of postReports) {
-      const task = shot.tasks.find((t) => t.id === id);
-      if (task) return { shot, task };
-    }
-    return null;
-  };
-
   // A deep link (Post Reports / Shot Board "Review →") always opens its
   // task, even if the current filter would otherwise hide it. Anything
   // that isn't waiting on a call opens look-only.
-  const requested = findTask(searchParams.get("task"));
+  const requested = findTaskIn(postReports, searchParams.get("task"), searchParams.get("shot"));
   const current = requested ?? (visible[0] ? { shot: visible[0].shot, task: visible[0].task } : null);
   const urlView = requested ? viewFromParam(searchParams.get("version"), requested.task) : visible[0]?.view ?? null;
 

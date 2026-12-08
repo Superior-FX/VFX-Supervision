@@ -110,7 +110,7 @@ export default function TaskRow({ task, shot, readOnly, onChange, onRemove, arti
         <span className="post-task-assignee mono">{assigneesLabel(task)}</span>
         {isInReview(task.status) && (
           <div className="post-task-review-actions">
-            <span className="post-task-review-link" onClick={() => navigate(`/review?task=${task.id}`)}>
+            <span className="post-task-review-link" onClick={() => navigate(`/review?task=${task.id}&shot=${shot.id}`)}>
               Review →
             </span>
             {can("review_decide") && (

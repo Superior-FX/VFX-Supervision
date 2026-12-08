@@ -92,13 +92,13 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
   const navigate = useNavigate();
   // Opens a submission in the Shot Viewer (only if it has a review proxy).
   // An earlier version opens on that version.
-  const viewerLink = (task, versionNum = null) =>
+  const viewerLink = (shot, task, versionNum = null) =>
     task.reviewFile
       ? {
           role: "link",
           onClick: () =>
             navigate(
-              `/artist-review?task=${task.id}${
+              `/artist-review?task=${task.id}&shot=${shot.id}${
                 versionNum != null && versionNum !== Number(task.version) ? `&version=${versionNum}` : ""
               }`
             ),
@@ -113,11 +113,11 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
       next.has(shotId) ? next.delete(shotId) : next.add(shotId);
       return next;
     });
-  const renderClientNote = (n, key, older = false) => (
+  const renderClientNote = (shot, n, key, older = false) => (
     <div
       key={key}
       className={`sheet-note${older ? " sheet-note-older" : ""}${n.task.reviewFile ? " sheet-viewer-link" : ""}`}
-      {...viewerLink(n.task, n.versionNum)}
+      {...viewerLink(shot, n.task, n.versionNum)}
     >
       <span className="sheet-note-head">
         {n.task.type} <span className="mono">{n.version}</span> · {n.reviewer}
@@ -271,7 +271,7 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
                             <span
                               className={`pill${status.tone ? ` pill-${status.tone}` : ""} sheet-version-pill${v.task.reviewFile ? " sheet-viewer-link" : ""}`}
                               title={`${v.task.type} ${v.version}: ${status.label}`}
-                              {...viewerLink(v.task)}
+                              {...viewerLink(shot, v.task)}
                             >
                               {v.task.type} · {v.version}
                             </span>
@@ -291,7 +291,7 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
                   <td className={clientNotes(shot, feedback).length ? "sheet-client-cell" : ""}>
                     {/* The client's notes on each task's latest version come first. */}
                     <div className="sheet-notes">
-                      {clientNotes(shot, feedback).map((n, i) => renderClientNote(n, i))}
+                      {clientNotes(shot, feedback).map((n, i) => renderClientNote(shot, n, i))}
                       {clientNotes(shot, feedback).length === 0 && <span className="sheet-static">—</span>}
                       {olderClientNotes(shot, feedback).length > 0 && (
                         <>
@@ -300,7 +300,7 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
                             {olderClientNotes(shot, feedback).length})
                           </button>
                           {openHistory.has(shot.id) &&
-                            olderClientNotes(shot, feedback).map((n, i) => renderClientNote(n, `old-${i}`, true))}
+                            olderClientNotes(shot, feedback).map((n, i) => renderClientNote(shot, n, `old-${i}`, true))}
                         </>
                       )}
                     </div>
@@ -337,7 +337,7 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
                             key={task.id}
                             className={`pill${status.tone ? ` pill-${status.tone}` : ""}${reviewable ? " sheet-task-link" : ""}`}
                             title={`${task.type}: ${status.label} · ${assigneesLabel(task)}${reviewable ? " · click to review" : ""}`}
-                            onClick={reviewable ? () => navigate(`/review?task=${task.id}`) : undefined}
+                            onClick={reviewable ? () => navigate(`/review?task=${task.id}&shot=${shot.id}`) : undefined}
                           >
                             {task.type} · {status.label}
                           </span>

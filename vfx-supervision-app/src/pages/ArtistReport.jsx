@@ -118,7 +118,7 @@ export default function ArtistReport() {
                               )}
                               <span
                                 className="btn btn-secondary artist-report-action-btn"
-                                onClick={() => navigate(`/artist-review?task=${task.id}`)}
+                                onClick={() => navigate(`/artist-review?task=${task.id}&shot=${shot.id}`)}
                               >
                                 VIEW
                               </span>

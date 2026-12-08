@@ -474,7 +474,7 @@ function ProjectView({ project, onBack }) {
           </div>
           {reviewQueue.length === 0 && revisions.length === 0 && <span className="dash-empty">Nothing waiting on review.</span>}
           {reviewQueue.map(({ shot, task, since }) => (
-            <div className="dash-list-row" key={task.id} onClick={() => navigate(`/review?task=${task.id}`)}>
+            <div className="dash-list-row" key={task.id} onClick={() => navigate(`/review?task=${task.id}&shot=${shot.id}`)}>
               <span className="dash-dot" style={{ background: STATUS_COLORS[task.status] }} />
               <span className="mono dash-list-code">{shot.shotCode}</span>
               <span className="dash-list-main">

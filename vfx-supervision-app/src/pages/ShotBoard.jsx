@@ -143,7 +143,7 @@ export default function ShotBoard() {
                                 {isInReview(task.status) && (
                                   <span
                                     className="board-card-review-link"
-                                    onClick={() => navigate(`/review?task=${task.id}`)}
+                                    onClick={() => navigate(`/review?task=${task.id}&shot=${shot.id}`)}
                                   >
                                     Review →
                                   </span>
