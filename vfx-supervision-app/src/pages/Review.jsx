@@ -38,7 +38,7 @@ import {
 import { sortByShotCode } from "../lib/sortShots.js";
 import { useLocalStorageState } from "../lib/useLocalStorageState.js";
 import { useProjectFolder } from "../lib/useProjectFolder.js";
-import { usePlateProxy, useReviewProxy, versionChoices } from "../lib/useReviewProxy.js";
+import { isSubmittedVersion, usePlateProxy, useReviewProxy, versionChoices } from "../lib/useReviewProxy.js";
 import "./Review.css";
 
 export default function Review() {
@@ -140,6 +140,8 @@ export default function Review() {
   const viewingPlate = view === "plate";
   const viewingOld = typeof view === "number";
   const isLatest = !viewingPlate && !viewingOld;
+  // A proxy in the folder whose upload never got its Submit click.
+  const viewingNotSubmitted = viewingOld && Boolean(current) && !isSubmittedVersion(current.task, view);
   // Only the latest version of something still waiting on a call can be
   // marked up or decided on.
   const decidable = Boolean(current) && isLatest && isInReview(current.task.status);
@@ -165,7 +167,7 @@ export default function Review() {
     const latest = e.version === e.task.version;
     const parts = [`${e.shot.shotCode} — ${e.task.type}${e.version ? ` ${formatVersion(e.version)}` : ""}`];
     if (latest) parts.push(taskStatusInfo(e.task.status).label);
-    else parts.push("older version");
+    else parts.push(isSubmittedVersion(e.task, e.version) ? "older version" : "not submitted");
     parts.push(assigneesLabel(e.task));
     if (sortMode === "submitted") {
       const at = submittedAt(e.task, e.version);
@@ -555,7 +557,9 @@ export default function Review() {
     ) : (
       <div className="review-viewing-other">
         <span>
-          Viewing {viewingPlate ? "the plate" : formatVersion(view)} — look only.
+          {viewingNotSubmitted
+            ? `${formatVersion(view)} is in the project folder but was never submitted, so it can't be reviewed yet. Finish it in Upload Shot: Overwrite ${formatVersion(view)}, pick the render again, then Submit.`
+            : `Viewing ${viewingPlate ? "the plate" : formatVersion(view)} — look only.`}
         </span>
         <div className="btn btn-secondary" onClick={() => setView(null)}>
           Back to latest
@@ -642,7 +646,11 @@ export default function Review() {
             <span className="pill pill-accent">{current.shot.shotCode}</span>
             <span className="pill">{viewingPlate ? "Plate" : current.task.type}</span>
             {!viewingPlate && shownVersion && <span className="pill mono">{formatVersion(shownVersion)}</span>}
-            {!isLatest && <span className="pill pill-warning">Not the latest</span>}
+            {viewingNotSubmitted ? (
+              <span className="pill pill-danger">Not submitted</span>
+            ) : (
+              !isLatest && <span className="pill pill-warning">Not the latest</span>
+            )}
             {current.task.status === "comp_approved" && (
               <span className="pill pill-info">Comp approved — awaiting VFX Sup</span>
             )}

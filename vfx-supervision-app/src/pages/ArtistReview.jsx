@@ -27,7 +27,7 @@ import { sortByShotCode } from "../lib/sortShots.js";
 import { hasAssignee } from "../lib/taskAssignees.js";
 import { useLocalStorageState } from "../lib/useLocalStorageState.js";
 import { useProjectFolder } from "../lib/useProjectFolder.js";
-import { usePlateProxy, useReviewProxy, versionChoices } from "../lib/useReviewProxy.js";
+import { isSubmittedVersion, usePlateProxy, useReviewProxy, versionChoices } from "../lib/useReviewProxy.js";
 import { versionNotes } from "../lib/versionNotes.js";
 import "./Review.css";
 import "./ArtistReview.css";
@@ -127,7 +127,13 @@ export default function ArtistReview() {
     if (e.version == null) return `${e.shot.shotCode} — ${e.task.type} — nothing submitted yet`;
     const latest = e.version === e.task.version;
     const parts = [`${e.shot.shotCode} — ${e.task.type} ${formatVersion(e.version)}`];
-    parts.push(latest ? taskStatusInfo(e.task.status).label : "older version");
+    parts.push(
+      latest
+        ? taskStatusInfo(e.task.status).label
+        : isSubmittedVersion(e.task, e.version)
+          ? "older version"
+          : "not submitted"
+    );
     if (sortMode === "submitted") {
       const at = submittedAt(e.task, e.version);
       if (at) parts.push(`submitted ${formatSubmitted(at)}`);
@@ -294,7 +300,13 @@ export default function ArtistReview() {
         <span className="pill pill-accent">{shot.shotCode}</span>
         <span className="pill">{viewingPlate ? "Plate" : task.type}</span>
         {!viewingPlate && shownVersion && <span className="pill mono">{formatVersion(shownVersion)}</span>}
-        {view !== null && <span className="pill pill-warning">Not the latest</span>}
+        {viewingOld && !isSubmittedVersion(task, view) ? (
+          <span className="pill pill-danger" title="This proxy is in the folder, but its upload was never submitted">
+            Not submitted
+          </span>
+        ) : (
+          view !== null && <span className="pill pill-warning">Not the latest</span>
+        )}
         {shot.dueDate && <span className="review-meta-assignee">Due {shot.dueDate}</span>}
       </div>
 

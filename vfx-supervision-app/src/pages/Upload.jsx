@@ -28,6 +28,7 @@ import { sortByShotCode } from "../lib/sortShots.js";
 import { hasAssignee } from "../lib/taskAssignees.js";
 import { useLocalStorageState } from "../lib/useLocalStorageState.js";
 import { useProjectFolder } from "../lib/useProjectFolder.js";
+import { useLeaveGuard } from "../lib/useLeaveGuard.js";
 import { findUnfinishedVideo } from "../lib/videoCheck.js";
 import "./Upload.css";
 
@@ -165,6 +166,18 @@ export default function Upload() {
   // kind: "vid" (made from an uploaded video) or "seq" (from an image
   // sequence).
   const proxyNameFor = (version, kind) => proxyName(`${selectedShot.shotCode}_${formatVersion(version)}_${kind}`);
+
+  // Files are copied and the proxy made as soon as something is picked, but
+  // the task only moves to this version (and Pending) on Submit. Leaving
+  // before that left 066_030's v003 in the folder with the task still on
+  // v002 / WIP (2026-12-08), so leaving now asks first.
+  useLeaveGuard(
+    sessionVersion != null && selectedShot && selectedTask
+      ? `${selectedShot.shotCode} ${selectedTask.type} ${formatVersion(sessionVersion)} hasn't been submitted yet. ` +
+          "Its files are already in the project folder, but the task won't move to Pending until you click Submit.\n\n" +
+          "Leave anyway?"
+      : null
+  );
 
   const resetVersioning = () => {
     setVersionMode("up");

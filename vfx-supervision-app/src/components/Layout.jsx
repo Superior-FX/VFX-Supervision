@@ -4,6 +4,7 @@ import { useClientNotesSync } from "../lib/clientNotesSync.js";
 import { useActiveProject } from "../lib/projects.js";
 import { useRole } from "../lib/role.js";
 import { useTaskIdRepair } from "../lib/taskIdRepair.js";
+import { confirmLeave } from "../lib/useLeaveGuard.js";
 import UserBadge from "./UserBadge.jsx";
 import { useLocalStorageState } from "../lib/useLocalStorageState.js";
 import "./Layout.css";
@@ -102,7 +103,7 @@ export default function Layout() {
         </div>
 
         <div className="shell-project-block">
-          <span className="shell-back-link" onClick={() => navigate("/")}>
+          <span className="shell-back-link" onClick={() => confirmLeave() && navigate("/")}>
             ← Projects
           </span>
           <div className="shell-project-pill" title={activeProject.name}>

@@ -171,6 +171,15 @@ export function useReviewProxy(folder, entry, { version = null } = {}) {
 
 // Every version number a picker should offer for a task: whatever has a
 // proxy on disk plus the current one (newest first).
+// Whether a version was actually submitted (Upload Shot's Submit) — the
+// version list also picks up proxies found in the folder, and one whose
+// upload was never submitted is there on disk but not on the task.
+export function isSubmittedVersion(task, version) {
+  if (version == null || !task) return false;
+  if (Number(version) === Number(task.version)) return true;
+  return (task.versionHistory ?? []).some((v) => Number(v.version) === Number(version));
+}
+
 export function versionChoices(task, versions) {
   const set = new Set(versions.map((v) => v.version));
   if (task?.version && task.reviewFile) set.add(task.version);
