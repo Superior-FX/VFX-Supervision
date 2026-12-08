@@ -100,3 +100,6 @@ run `git config core.hooksPath .githooks` from the repo root.
 - 2026-11-30T01:03:46-06:00 — **Will Cox** (Atom-Smasher) — `d2123e8` xlsx export: numeric date (MM/DD/YYYY) alongside each submitted version's timestamp
 - 2026-12-01T01:52:56-06:00 — **Will Cox** (Atom-Smasher) — `916565e` Delivery: versioned render/v###/ folders; Pending DI copies renamed full-res + completeness check
 - 2026-12-01T10:26:28-06:00 — **Will Cox** (Atom-Smasher) — `e92725d` Delivery page: move Pending DI shots into deliveries/<date>/<shot>/ with optional delivery sheet
+- 2026-12-03T00:45:36-06:00 — **Will Cox** (Atom-Smasher) — `d22c87d` SHARED_STATE: log e92725d
+- 2026-12-08T14:57:58-06:00 — **Will Cox** (Atom-Smasher) — `1345668` Review: open the right shot when two shots share a task id; repair duplicate task ids
+- 2026-12-08T15:34:12-06:00 — **Will Cox** (Atom-Smasher) — `ce68be1` Upload Shot: ask before leaving an unsubmitted upload; mark never-submitted versions
