@@ -29,6 +29,7 @@ import { hasAssignee } from "../lib/taskAssignees.js";
 import { useLocalStorageState } from "../lib/useLocalStorageState.js";
 import { useProjectFolder } from "../lib/useProjectFolder.js";
 import { useLeaveGuard } from "../lib/useLeaveGuard.js";
+import { fetchSaved, whenSaved } from "../lib/sharedStore.js";
 import { findUnfinishedVideo } from "../lib/videoCheck.js";
 import "./Upload.css";
 
@@ -57,7 +58,8 @@ function formatBytes(bytes) {
 
 export default function Upload() {
   const project = useActiveProject();
-  const [postReports, setPostReports] = useLocalStorageState(scopedKey("vfx-supe-post-reports", project?.id), []);
+  const postReportsKey = scopedKey("vfx-supe-post-reports", project?.id);
+  const [postReports, setPostReports] = useLocalStorageState(postReportsKey, []);
   const [artists] = useLocalStorageState("vfx-supe-artists", []);
   const [selectedShotId, setSelectedShotId] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
@@ -70,6 +72,10 @@ export default function Upload() {
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [note, setNote] = useState("");
   const [confirmation, setConfirmation] = useState(null);
+  // While Submit is saving to the cloud: { label, slow }. Submit only says
+  // "submitted" once the cloud copy has been read back and checked.
+  const [submitting, setSubmitting] = useState(null);
+  const [submitError, setSubmitError] = useState("");
   const folder = useProjectFolder(project);
   const rootHandle = folder.rootHandle;
   const [uploading, setUploading] = useState(false);
@@ -197,6 +203,7 @@ export default function Upload() {
     setSelectedFiles([]);
     setNote("");
     setUploadError("");
+    setSubmitError("");
     setProxyWarning("");
     setSessionProxies([]);
     resetVersioning();
@@ -466,10 +473,45 @@ export default function Upload() {
     }
   };
 
-  const canSubmit = Boolean(selectedTask) && selectedFiles.length > 0 && sessionVersion != null;
+  const canSubmit =
+    Boolean(selectedTask) && selectedFiles.length > 0 && sessionVersion != null && !uploading && !submitting;
 
   const submit = async () => {
     if (!canSubmit) return;
+    const label = `${selectedShot.shotCode} ${selectedTask.type} ${formatVersion(sessionVersion)}`;
+    setSubmitError("");
+    setSubmitting({ label, slow: false });
+    const slowTimer = setTimeout(() => setSubmitting((cur) => cur && { ...cur, slow: true }), 20_000);
+    try {
+      await submitAndSave();
+      // Read the shot back from the cloud: the version is only submitted if
+      // the saved copy really has it.
+      const saved = await fetchSaved(postReportsKey, selectedShot.id);
+      const savedTask = saved?.tasks?.find((t) => t.id === selectedTask.id);
+      const landed =
+        savedTask &&
+        Number(savedTask.version) === Number(sessionVersion) &&
+        (savedTask.versionHistory ?? []).some((v) => Number(v.version) === Number(sessionVersion));
+      if (!landed) {
+        throw new Error(
+          `the cloud copy still shows ${savedTask?.version != null ? formatVersion(savedTask.version) : "no version"}`
+        );
+      }
+      setConfirmation(`${label} submitted — now pending supervisor review`);
+      setTimeout(() => setConfirmation(null), 6000);
+      resetAll();
+    } catch (err) {
+      console.error("Submit didn't save:", err);
+      setSubmitError(
+        `${label} was NOT submitted — ${err?.message || err}. Your files are still here: check your connection and click Submit again.`
+      );
+    } finally {
+      clearTimeout(slowTimer);
+      setSubmitting(null);
+    }
+  };
+
+  const submitAndSave = async () => {
     // An approved overwrite replaces the version's proxy: delete whichever
     // of its old proxies this submission didn't just rewrite. Done here, not
     // at upload time, so Cancel never leaves the version with no proxy.
@@ -563,11 +605,8 @@ export default function Upload() {
           : s
       )
     );
-    setConfirmation(
-      `${selectedShot.shotCode} — ${selectedTask.type} ${formatVersion(sessionVersion)} submitted — now pending supervisor review`
-    );
-    setTimeout(() => setConfirmation(null), 4000);
-    resetAll();
+    const result = await whenSaved(postReportsKey, selectedShot.id);
+    if (!result.ok) throw new Error(`the save failed (${result.error?.message || result.error})`);
   };
 
   return (
@@ -577,6 +616,23 @@ export default function Upload() {
         {currentArtist && <span className="pill pill-accent">{currentArtist.name}</span>}
       </div>
       {confirmation && <div className="upload-confirmation">{confirmation}</div>}
+      {submitting && (
+        <div className="upload-submitting-backdrop">
+          <div className="upload-submitting card">
+            <div className="upload-submitting-spinner" />
+            <div className="upload-submitting-title">Submitting {submitting.label}…</div>
+            <div className="upload-submitting-text">
+              Keep this page open. It isn't submitted until this box says so and goes away.
+            </div>
+            {submitting.slow && (
+              <div className="upload-submitting-slow">
+                Still saving — this is taking longer than usual. Check your internet connection; it will keep trying.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {submitError && <div className="upload-submit-error">{submitError}</div>}
       <FolderStatusBanner
         folder={folder}
         show={myShots.some((s) => s.foldersCreatedAt)}
@@ -809,7 +865,7 @@ export default function Upload() {
                   Cancel
                 </div>
                 <div className={`btn btn-primary${canSubmit ? "" : " btn-disabled"}`} onClick={canSubmit ? submit : undefined}>
-                  Submit
+                  {submitting ? "Submitting…" : "Submit"}
                 </div>
               </div>
             </>

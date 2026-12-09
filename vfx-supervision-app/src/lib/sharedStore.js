@@ -18,6 +18,13 @@ import { normalizeRecord } from "../data/postTasks.js";
 // waiting value goes next), so fast typing can't land out of order; while an
 // item has writes in flight, realtime echoes for it are ignored so they
 // can't drag an input back to an older value.
+//
+// A save only lands on the version of the item it was based on (the row's
+// updated_at). If someone else changed it in between, the server copy is
+// fetched and the two are merged field by field (and task by task): what
+// this app changed wins, everything else keeps the other person's change.
+// Without that, a tab whose copy had gone stale (missed live updates) could
+// silently undo an artist's submit (066_100 v004, 2026-12-09).
 
 const GLOBAL_KEYS = { "vfx-supe-projects": "projects", "vfx-supe-artists": "artists" };
 
@@ -35,7 +42,9 @@ export function sharedKeyInfo(key) {
 const docKeyOf = (collection, projectId) => `${collection}|${projectId}`;
 const rowKeyOf = (collection, projectId, id) => `${collection}|${projectId}|${id}`;
 
-// docKey -> { rows: Map<id, { position, data }>, list: data[] in position order }
+// docKey -> { rows: Map<id, { position, data, base }>, list: data[] in position order }
+// base = { data, updatedAt }: the server's copy this app's copy derives from
+// (null for an item not saved yet).
 let docs = new Map();
 const listeners = new Map(); // docKey -> Set<fn>
 const anyListeners = new Set(); // called on every change, for views spanning projects
@@ -110,14 +119,13 @@ export function read(key) {
 
 // ── Loading ──────────────────────────────────────────────────────────────
 
-export async function loadAll() {
-  const myGeneration = generation;
+async function fetchAll() {
   const PAGE = 1000;
   const next = new Map();
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("records")
-      .select("collection, project_id, id, position, data")
+      .select("collection, project_id, id, position, data, updated_at")
       .order("collection")
       .order("project_id")
       .order("id")
@@ -126,16 +134,68 @@ export async function loadAll() {
     for (const row of data) {
       const docKey = docKeyOf(row.collection, row.project_id);
       if (!next.has(docKey)) next.set(docKey, { rows: new Map(), list: EMPTY });
-      next.get(docKey).rows.set(row.id, { position: row.position, data: normalizeRecord(row.data) });
+      next.get(docKey).rows.set(row.id, serverRow(row));
     }
     if (data.length < PAGE) break;
   }
+  return next;
+}
+
+function serverRow(row) {
+  const data = normalizeRecord(row.data);
+  return { position: row.position, data, base: { data, updatedAt: row.updated_at } };
+}
+
+export async function loadAll() {
+  const myGeneration = generation;
+  const next = await fetchAll();
   if (myGeneration !== generation) return;
   for (const d of next.values()) rebuildList(d);
   docs = next;
   startRealtime();
   setStatus({ loaded: true, error: "" });
   for (const docKey of listeners.keys()) notify(docKey);
+}
+
+// Re-reads everything, keeping items that have saves still going. Run when
+// live updates dropped (laptop asleep, network blip) or the tab comes back
+// after a while, so an out-of-date copy isn't shown (or edited) for long.
+let resyncing = false;
+export async function resync() {
+  if (!status.loaded || resyncing) return;
+  resyncing = true;
+  const myGeneration = generation;
+  try {
+    const next = await fetchAll();
+    if (myGeneration !== generation) return;
+    const docKeys = new Set([...docs.keys(), ...next.keys()]);
+    for (const docKey of docKeys) {
+      const d = doc(docKey);
+      const fresh = next.get(docKey)?.rows ?? new Map();
+      const [collection, projectId] = docKey.split("|");
+      let changed = false;
+      for (const [id, row] of fresh) {
+        if (pending.has(rowKeyOf(collection, projectId, id))) continue;
+        const old = d.rows.get(id);
+        if (old && old.base?.updatedAt === row.base.updatedAt && old.position === row.position) continue;
+        d.rows.set(id, row);
+        changed = true;
+      }
+      for (const id of [...d.rows.keys()]) {
+        if (fresh.has(id) || pending.has(rowKeyOf(collection, projectId, id)) || !d.rows.get(id).base) continue;
+        d.rows.delete(id);
+        changed = true;
+      }
+      if (changed) {
+        rebuildList(d);
+        notify(docKey);
+      }
+    }
+  } catch (err) {
+    console.error("Couldn't refresh the shared data:", err);
+  } finally {
+    resyncing = false;
+  }
 }
 
 // Signing out (or in as someone else) starts from nothing.
@@ -146,6 +206,8 @@ export function reset() {
   docs = new Map();
   pending.clear();
   queues.clear();
+  for (const list of waiters.values()) for (const resolve of list) resolve({ ok: false, error: new Error("signed out") });
+  waiters.clear();
   setStatus({ loaded: false, error: "", saving: 0 });
 }
 
@@ -157,14 +219,43 @@ export function reset() {
 function startRealtime() {
   try {
     if (channel) supabase.removeChannel(channel);
-    channel = supabase
+    const ch = supabase
       .channel(`records-${crypto.randomUUID()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "records" }, applyRemote)
-      .subscribe();
+      .on("postgres_changes", { event: "*", schema: "public", table: "records" }, applyRemote);
+    channel = ch;
+    let wasSubscribed = false;
+    ch.subscribe((state) => {
+      if (ch !== channel) return; // an old channel being torn down
+      if (state === "SUBSCRIBED") {
+        // Back after a drop: catch up on whatever was missed meanwhile.
+        if (wasSubscribed) resync();
+        wasSubscribed = true;
+      } else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT" || state === "CLOSED") {
+        // Dropped: start a fresh channel shortly, then catch up.
+        setTimeout(() => {
+          if (ch !== channel) return;
+          startRealtime();
+          resync();
+        }, 3000);
+      }
+    });
   } catch (err) {
     console.error("Live updates couldn't start:", err);
     channel = null;
   }
+}
+
+// A tab that was in the background a while may have missed updates.
+let hiddenAt = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+    } else if (hiddenAt != null && Date.now() - hiddenAt > 30_000) {
+      hiddenAt = null;
+      resync();
+    }
+  });
 }
 
 function applyRemote(payload) {
@@ -175,7 +266,7 @@ function applyRemote(payload) {
   const docKey = docKeyOf(row.collection, row.project_id);
   const d = doc(docKey);
   if (payload.eventType === "DELETE") d.rows.delete(row.id);
-  else d.rows.set(row.id, { position: row.position, data: normalizeRecord(row.data) });
+  else d.rows.set(row.id, serverRow(row));
   rebuildList(d);
   notify(docKey);
 }
@@ -203,7 +294,7 @@ export function write(key, nextList) {
     if (existing && existing.position === position && (existing.data === item || sameJson(existing.data, item))) {
       return;
     }
-    d.rows.set(sid, { position, data: item });
+    d.rows.set(sid, { position, data: item, base: existing?.base ?? null });
     queueWrite(rowKeyOf(info.collection, info.projectId, sid), {
       op: "upsert",
       row: { collection: info.collection, project_id: info.projectId, id: sid, position, data: item },
@@ -227,8 +318,89 @@ function sameJson(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+// ── Merging a save with someone else's change ────────────────────────────
+
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// Order-insensitive for object keys (the database reorders them), and a key
+// set to undefined counts as missing (it isn't saved).
+function deepEqual(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((x, i) => deepEqual(x, b[i]));
+  }
+  if (!isObj(a) || !isObj(b)) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) if (!deepEqual(a[k], b[k])) return false;
+  return true;
+}
+
+const itemKey = (x) => (isObj(x) ? (x.id ?? (x.version != null ? `v${x.version}` : null)) : null);
+const keyedList = (list) => Array.isArray(list) && list.every((x) => itemKey(x) != null);
+
+// Three-way merge: `ours` and `theirs` both started from `base`.
+export function merge3(base, ours, theirs) {
+  if (deepEqual(ours, base)) return theirs;
+  if (deepEqual(theirs, base) || deepEqual(ours, theirs)) return ours;
+  if (isObj(ours) && isObj(theirs)) {
+    const b = isObj(base) ? base : {};
+    const out = {};
+    for (const k of new Set([...Object.keys(ours), ...Object.keys(theirs)])) {
+      const v = merge3(b[k], ours[k], theirs[k]);
+      if (v !== undefined) out[k] = v;
+    }
+    return out;
+  }
+  if (keyedList(ours) && keyedList(theirs) && (base === undefined || keyedList(base))) {
+    const b = new Map((base ?? []).map((x) => [itemKey(x), x]));
+    const o = new Map(ours.map((x) => [itemKey(x), x]));
+    const t = new Map(theirs.map((x) => [itemKey(x), x]));
+    const ourOrderChanged = !deepEqual([...o.keys()], [...b.keys()].filter((k) => o.has(k)));
+    const order = ourOrderChanged ? [...o.keys(), ...t.keys()] : [...t.keys(), ...o.keys()];
+    const out = [];
+    const done = new Set();
+    for (const k of order) {
+      if (done.has(k)) continue;
+      done.add(k);
+      if (o.has(k) && t.has(k)) out.push(merge3(b.get(k), o.get(k), t.get(k)));
+      else if (o.has(k)) {
+        // They deleted it: gone, unless we changed it.
+        if (!b.has(k) || !deepEqual(o.get(k), b.get(k))) out.push(o.get(k));
+      } else if (!b.has(k) || !deepEqual(t.get(k), b.get(k))) out.push(t.get(k));
+    }
+    return out;
+  }
+  return ours;
+}
+
 const pending = new Set(); // rowKeys with writes queued or in flight
-const queues = new Map(); // rowKey -> { inflight, next }
+const queues = new Map(); // rowKey -> { inflight, next, error }
+const waiters = new Map(); // rowKey -> resolve fns waiting for the queue to drain
+
+// Resolves once every save of one item has reached the cloud (or failed):
+// { ok: true } or { ok: false, error }.
+export function whenSaved(key, id) {
+  const info = sharedKeyInfo(key);
+  const rowKey = rowKeyOf(info.collection, info.projectId, String(id));
+  if (!pending.has(rowKey)) return Promise.resolve({ ok: true });
+  return new Promise((resolve) => {
+    if (!waiters.has(rowKey)) waiters.set(rowKey, []);
+    waiters.get(rowKey).push(resolve);
+  });
+}
+
+// Reads one item straight from the cloud (null if it isn't there).
+export async function fetchSaved(key, id) {
+  const info = sharedKeyInfo(key);
+  const { data, error } = await supabase
+    .from("records")
+    .select("data")
+    .match({ collection: info.collection, project_id: info.projectId, id: String(id) })
+    .maybeSingle();
+  if (error) throw error;
+  return data ? normalizeRecord(data.data) : null;
+}
 
 function queueWrite(rowKey, op) {
   let q = queues.get(rowKey);
@@ -249,34 +421,100 @@ async function flush(rowKey) {
     queues.delete(rowKey);
     pending.delete(rowKey);
     setStatus({ saving: status.saving - 1 });
+    const result = q.error ? { ok: false, error: q.error } : { ok: true };
+    for (const resolve of waiters.get(rowKey) ?? []) resolve(result);
+    waiters.delete(rowKey);
     return;
   }
   const op = q.next;
   q.next = null;
   q.inflight = true;
-  const { error } =
-    op.op === "upsert"
-      ? await supabase.from("records").upsert(op.row)
-      : await supabase.from("records").delete().match(op.match);
+  let error;
+  try {
+    ({ error } =
+      op.op === "upsert" ? await saveRow(rowKey, op) : await supabase.from("records").delete().match(op.match));
+  } catch (err) {
+    error = err;
+  }
   q.inflight = false;
+  q.error = error ?? null;
   if (error) {
     console.error("Couldn't save to the cloud:", error, op);
-    setStatus({ error: `Couldn't save a change: ${error.message}` });
+    setStatus({ error: `Couldn't save a change: ${error.message ?? error}` });
     // Put the item back the way the server has it.
     if (!q.next) await refetchRow(op.row ?? op.match);
   }
   flush(rowKey);
 }
 
+// Saves one item, only on top of the server copy it was based on; if the
+// server copy moved on, merges and tries again.
+async function saveRow(rowKey, op) {
+  const { collection, project_id, id } = op.row;
+  const d = doc(docKeyOf(collection, project_id));
+  let row = op.row;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const local = d.rows.get(id);
+    const base = local?.base;
+    let saved;
+    if (!base) {
+      const { data, error } = await supabase.from("records").upsert(row).select("data, updated_at").single();
+      if (error) return { error };
+      saved = data;
+    } else {
+      const { data, error } = await supabase
+        .from("records")
+        .update({ position: row.position, data: row.data })
+        .match({ collection, project_id, id })
+        .eq("updated_at", base.updatedAt)
+        .select("data, updated_at");
+      if (error) return { error };
+      saved = data[0];
+    }
+    if (saved) {
+      if (local) local.base = { data: normalizeRecord(saved.data), updatedAt: saved.updated_at };
+      return {};
+    }
+
+    // Someone else saved this item since our copy was made: merge.
+    const { data: server, error } = await supabase
+      .from("records")
+      .select("position, data, updated_at")
+      .match({ collection, project_id, id })
+      .maybeSingle();
+    if (error) return { error };
+    if (!local) return {}; // removed here meanwhile; the delete follows
+    if (!server) {
+      local.base = null; // deleted elsewhere: put ours back
+      continue;
+    }
+    const theirs = normalizeRecord(server.data);
+    const merged = merge3(base.data, row.data, theirs);
+    console.warn(`${collection} ${id} was changed elsewhere while saving — merged the two.`);
+    local.base = { data: theirs, updatedAt: server.updated_at };
+    row = { ...row, data: merged };
+    const q = queues.get(rowKey);
+    if (q?.next?.op === "upsert") {
+      q.next = { ...q.next, row: { ...q.next.row, data: merge3(base.data, q.next.row.data, theirs) } };
+      local.data = q.next.row.data;
+    } else if (!q?.next) {
+      local.data = merged;
+    }
+    rebuildList(d);
+    notify(docKeyOf(collection, project_id));
+  }
+  return { error: new Error("it kept being changed elsewhere — try again") };
+}
+
 async function refetchRow({ collection, project_id, id }) {
   const { data } = await supabase
     .from("records")
-    .select("position, data")
+    .select("position, data, updated_at")
     .match({ collection, project_id, id })
     .maybeSingle();
   const docKey = docKeyOf(collection, project_id);
   const d = doc(docKey);
-  if (data) d.rows.set(id, { position: data.position, data: normalizeRecord(data.data) });
+  if (data) d.rows.set(id, serverRow(data));
   else d.rows.delete(id);
   rebuildList(d);
   notify(docKey);

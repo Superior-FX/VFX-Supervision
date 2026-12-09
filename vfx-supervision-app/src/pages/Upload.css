@@ -290,3 +290,62 @@
   font-size: 11px;
   color: var(--text-tertiary);
 }
+
+.upload-submitting-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.upload-submitting {
+  max-width: 440px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.upload-submitting-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--border, #444);
+  border-top-color: var(--accent, #4aa3ff);
+  border-radius: 50%;
+  animation: upload-spin 0.8s linear infinite;
+}
+
+@keyframes upload-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.upload-submitting-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.upload-submitting-text {
+  font-size: 13px;
+  color: var(--text-muted, #aaa);
+}
+
+.upload-submitting-slow {
+  font-size: 12px;
+  color: var(--warning, #e0a030);
+}
+
+.upload-submit-error {
+  font: 12px var(--font-mono);
+  color: var(--danger, #e05050);
+  background: var(--danger-soft, rgba(224, 80, 80, 0.12));
+  border: 1px solid var(--danger, #e05050);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
