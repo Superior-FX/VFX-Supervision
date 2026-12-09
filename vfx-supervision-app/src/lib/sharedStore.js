@@ -449,15 +449,28 @@ async function flush(rowKey) {
 
 // Saves one item, only on top of the server copy it was based on; if the
 // server copy moved on, merges and tries again.
+//
+// The baseline is carried in a local variable across attempts, and the
+// item's entry is re-read after every await: write() replaces that entry
+// whenever the page changes the item, so an entry captured before an await
+// may no longer be the live one.
 async function saveRow(rowKey, op) {
   const { collection, project_id, id } = op.row;
-  const d = doc(docKeyOf(collection, project_id));
+  const docKey = docKeyOf(collection, project_id);
+  const d = doc(docKey);
+  const setBase = (base) => {
+    const cur = d.rows.get(id);
+    if (cur) cur.base = base;
+  };
   let row = op.row;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const local = d.rows.get(id);
-    const base = local?.base;
+  let base = d.rows.get(id)?.base ?? null;
+  for (let attempt = 0; ; attempt++) {
+    // Past a few tries, save the merged copy outright: it already carries
+    // the newest server changes, so this only loses an edit made in the
+    // last split second, which beats failing the save.
+    const unconditional = !base || attempt >= 5;
     let saved;
-    if (!base) {
+    if (unconditional) {
       const { data, error } = await supabase.from("records").upsert(row).select("data, updated_at").single();
       if (error) return { error };
       saved = data;
@@ -472,7 +485,7 @@ async function saveRow(rowKey, op) {
       saved = data[0];
     }
     if (saved) {
-      if (local) local.base = { data: normalizeRecord(saved.data), updatedAt: saved.updated_at };
+      setBase({ data: normalizeRecord(saved.data), updatedAt: saved.updated_at });
       return {};
     }
 
@@ -483,27 +496,33 @@ async function saveRow(rowKey, op) {
       .match({ collection, project_id, id })
       .maybeSingle();
     if (error) return { error };
-    if (!local) return {}; // removed here meanwhile; the delete follows
+    const cur = d.rows.get(id);
+    if (!cur) return {}; // removed here meanwhile; the delete follows
     if (!server) {
-      local.base = null; // deleted elsewhere: put ours back
+      base = null; // deleted elsewhere: put ours back
+      setBase(null);
       continue;
     }
     const theirs = normalizeRecord(server.data);
     const merged = merge3(base.data, row.data, theirs);
-    console.warn(`${collection} ${id} was changed elsewhere while saving — merged the two.`);
-    local.base = { data: theirs, updatedAt: server.updated_at };
-    row = { ...row, data: merged };
     const q = queues.get(rowKey);
     if (q?.next?.op === "upsert") {
       q.next = { ...q.next, row: { ...q.next.row, data: merge3(base.data, q.next.row.data, theirs) } };
-      local.data = q.next.row.data;
-    } else if (!q?.next) {
-      local.data = merged;
+      cur.data = q.next.row.data;
+    } else {
+      cur.data = merged;
     }
+    console.warn(
+      `Save of ${collection} ${id}: server copy moved (${base.updatedAt} -> ${server.updated_at}, data ${
+        deepEqual(theirs, base.data) ? "unchanged" : "changed"
+      }) — merged, attempt ${attempt + 1}.`
+    );
+    base = { data: theirs, updatedAt: server.updated_at };
+    cur.base = base;
+    row = { ...row, data: merged };
     rebuildList(d);
-    notify(docKeyOf(collection, project_id));
+    notify(docKey);
   }
-  return { error: new Error("it kept being changed elsewhere — try again") };
 }
 
 async function refetchRow({ collection, project_id, id }) {
