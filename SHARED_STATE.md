@@ -103,3 +103,7 @@ run `git config core.hooksPath .githooks` from the repo root.
 - 2026-12-03T00:45:36-06:00 — **Will Cox** (Atom-Smasher) — `d22c87d` SHARED_STATE: log e92725d
 - 2026-12-08T14:57:58-06:00 — **Will Cox** (Atom-Smasher) — `1345668` Review: open the right shot when two shots share a task id; repair duplicate task ids
 - 2026-12-08T15:34:12-06:00 — **Will Cox** (Atom-Smasher) — `ce68be1` Upload Shot: ask before leaving an unsubmitted upload; mark never-submitted versions
+- 2026-12-08T16:31:17-06:00 — **Will Cox** (Atom-Smasher) — `49cfd8e` SHARED_STATE: log 1345668, ce68be1
+- 2026-12-09T00:26:45-06:00 — **Will Cox** (Atom-Smasher) — `05e65a0` Submit waits for the cloud and verifies; saves merge instead of overwriting
+- 2026-12-09T00:42:59-06:00 — **Will Cox** (Atom-Smasher) — `6e6bec5` Saves: never give up on a moving record; carry the merge baseline safely
+- 2026-12-10T00:29:58-06:00 — **Will Cox** (Atom-Smasher) — `cb87cd0` Back off when the database struggles: throttle re-reads, retry dropped saves
