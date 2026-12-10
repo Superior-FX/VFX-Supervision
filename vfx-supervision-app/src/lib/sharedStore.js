@@ -50,7 +50,7 @@ const listeners = new Map(); // docKey -> Set<fn>
 const anyListeners = new Set(); // called on every change, for views spanning projects
 let version = 0;
 const statusListeners = new Set();
-let status = { loaded: false, error: "", saving: 0 };
+let status = { loaded: false, error: "", saving: 0, reconnecting: false };
 let channel = null;
 // Bumped by reset(), so a load that was still running when the user signed
 // out (or React re-ran the effect) can't install stale data afterwards.
@@ -152,6 +152,7 @@ export async function loadAll() {
   if (myGeneration !== generation) return;
   for (const d of next.values()) rebuildList(d);
   docs = next;
+  lastResyncAt = Date.now(); // a full load counts as a re-read
   startRealtime();
   setStatus({ loaded: true, error: "" });
   for (const docKey of listeners.keys()) notify(docKey);
@@ -160,10 +161,34 @@ export async function loadAll() {
 // Re-reads everything, keeping items that have saves still going. Run when
 // live updates dropped (laptop asleep, network blip) or the tab comes back
 // after a while, so an out-of-date copy isn't shown (or edited) for long.
+//
+// A full re-read is the heaviest thing the app asks of the database, so it
+// runs at most once a minute per tab: a request inside that minute is held
+// and run once when the minute is up. (Re-reading every few seconds while the
+// database was struggling is what kept it from recovering, 2026-12-09.)
+const RESYNC_MIN_GAP_MS = 60_000;
+let lastResyncAt = 0;
+let resyncTimer = null;
+export function resync() {
+  if (!status.loaded) return;
+  const wait = lastResyncAt + RESYNC_MIN_GAP_MS - Date.now();
+  if (wait <= 0) {
+    clearTimeout(resyncTimer);
+    resyncTimer = null;
+    runResync();
+  } else if (!resyncTimer) {
+    resyncTimer = setTimeout(() => {
+      resyncTimer = null;
+      runResync();
+    }, wait);
+  }
+}
+
 let resyncing = false;
-export async function resync() {
+async function runResync() {
   if (!status.loaded || resyncing) return;
   resyncing = true;
+  lastResyncAt = Date.now();
   const myGeneration = generation;
   try {
     const next = await fetchAll();
@@ -203,12 +228,20 @@ export function reset() {
   generation++;
   if (channel) supabase.removeChannel(channel);
   channel = null;
+  clearTimeout(resyncTimer);
+  resyncTimer = null;
+  lastResyncAt = 0;
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  reconnectDelay = RECONNECT_FIRST_MS;
+  reconnectWhenVisible = false;
+  missedUpdates = false;
   docs = new Map();
   pending.clear();
   queues.clear();
   for (const list of waiters.values()) for (const resolve of list) resolve({ ok: false, error: new Error("signed out") });
   waiters.clear();
-  setStatus({ loaded: false, error: "", saving: 0 });
+  setStatus({ loaded: false, error: "", saving: 0, reconnecting: false });
 }
 
 // Live updates are a bonus on top of loadAll — if they can't start, the app
@@ -223,20 +256,17 @@ function startRealtime() {
       .channel(`records-${crypto.randomUUID()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "records" }, applyRemote);
     channel = ch;
-    let wasSubscribed = false;
     ch.subscribe((state) => {
       if (ch !== channel) return; // an old channel being torn down
       if (state === "SUBSCRIBED") {
-        // Back after a drop: catch up on whatever was missed meanwhile.
-        if (wasSubscribed) resync();
-        wasSubscribed = true;
+        // Connected. If this is a reconnect, catch up on whatever was
+        // missed meanwhile (resync is limited to once a minute).
+        if (missedUpdates) resync();
+        missedUpdates = false;
+        reconnectDelay = RECONNECT_FIRST_MS;
       } else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT" || state === "CLOSED") {
-        // Dropped: start a fresh channel shortly, then catch up.
-        setTimeout(() => {
-          if (ch !== channel) return;
-          startRealtime();
-          resync();
-        }, 3000);
+        missedUpdates = true;
+        scheduleReconnect();
       }
     });
   } catch (err) {
@@ -245,13 +275,45 @@ function startRealtime() {
   }
 }
 
+// Reconnecting after a drop waits longer each time it fails (3 s, 6 s, 12 s
+// … up to 2 min), so a struggling server isn't hit by every tab every few
+// seconds. A tab in the background waits until it's looked at again.
+const RECONNECT_FIRST_MS = 3_000;
+const RECONNECT_MAX_MS = 120_000;
+let reconnectDelay = RECONNECT_FIRST_MS;
+let reconnectTimer = null;
+let reconnectWhenVisible = false;
+let missedUpdates = false;
+
+function scheduleReconnect() {
+  if (reconnectTimer) return; // one is already coming (errors arrive in pairs)
+  const delay = reconnectDelay;
+  reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
+  console.warn(`Live updates dropped — reconnecting in ${Math.round(delay / 1000)} s.`);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    if (!status.loaded) return;
+    if (typeof document !== "undefined" && document.hidden) {
+      reconnectWhenVisible = true;
+      return;
+    }
+    startRealtime();
+  }, delay);
+}
+
 // A tab that was in the background a while may have missed updates.
 let hiddenAt = null;
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       hiddenAt = Date.now();
-    } else if (hiddenAt != null && Date.now() - hiddenAt > 30_000) {
+      return;
+    }
+    if (reconnectWhenVisible && status.loaded) {
+      reconnectWhenVisible = false;
+      startRealtime(); // resyncs once it's connected
+    }
+    if (hiddenAt != null && Date.now() - hiddenAt > 30_000) {
       hiddenAt = null;
       resync();
     }
@@ -426,25 +488,74 @@ async function flush(rowKey) {
     waiters.delete(rowKey);
     return;
   }
-  const op = q.next;
+  let op = q.next;
   q.next = null;
   q.inflight = true;
   let error;
-  try {
-    ({ error } =
-      op.op === "upsert" ? await saveRow(rowKey, op) : await supabase.from("records").delete().match(op.match));
-  } catch (err) {
-    error = err;
+  // A dropped connection ("Failed to fetch") never reached the cloud, or its
+  // answer got lost: try again for a while instead of giving up. Resending is
+  // safe — a save that did land shows up as a conflict and merges cleanly.
+  for (let attempt = 0; ; attempt++) {
+    error = undefined;
+    try {
+      ({ error } =
+        op.op === "upsert" ? await saveRow(rowKey, op) : await supabase.from("records").delete().match(op.match));
+    } catch (err) {
+      error = err;
+    }
+    if (!error || !isNetworkError(error) || attempt >= NETWORK_RETRIES.length) break;
+    console.warn(`Save of ${rowKey} couldn't reach the cloud (${error.message ?? error}) — retrying.`);
+    setStatus({ reconnecting: true });
+    await waitForRetry(NETWORK_RETRIES[attempt]);
+    // A newer change to the same item replaces the one we were retrying.
+    if (q.next) {
+      op = q.next;
+      q.next = null;
+    }
   }
+  if (status.reconnecting && !error) setStatus({ reconnecting: false });
   q.inflight = false;
   q.error = error ?? null;
   if (error) {
     console.error("Couldn't save to the cloud:", error, op);
-    setStatus({ error: `Couldn't save a change: ${error.message ?? error}` });
-    // Put the item back the way the server has it.
-    if (!q.next) await refetchRow(op.row ?? op.match);
+    if (isNetworkError(error)) {
+      setStatus({
+        reconnecting: false,
+        error: "Couldn't reach the cloud, so a change wasn't saved. Check your connection, then refresh the page.",
+      });
+      // Keep the change on screen: reloading the item would fail the same way.
+    } else {
+      setStatus({ error: `Couldn't save a change: ${error.message ?? error}` });
+      // Put the item back the way the server has it.
+      if (!q.next) await refetchRow(op.row ?? op.match);
+    }
   }
   flush(rowKey);
+}
+
+// Seconds to wait between retries of a save that couldn't reach the cloud
+// (about two and a half minutes in all).
+const NETWORK_RETRIES = [1, 2, 4, 8, 15, 30, 30, 60];
+
+function isNetworkError(err) {
+  const msg = String(err?.message ?? err ?? "");
+  return (
+    err?.name === "TypeError" ||
+    /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(msg)
+  );
+}
+
+// Waits the given seconds, or less if the browser says it's back online.
+function waitForRetry(seconds) {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      if (typeof window !== "undefined") window.removeEventListener("online", done);
+      resolve();
+    };
+    const timer = setTimeout(done, seconds * 1000);
+    if (typeof window !== "undefined") window.addEventListener("online", done);
+  });
 }
 
 // Saves one item, only on top of the server copy it was based on; if the
@@ -526,11 +637,13 @@ async function saveRow(rowKey, op) {
 }
 
 async function refetchRow({ collection, project_id, id }) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("records")
     .select("position, data, updated_at")
     .match({ collection, project_id, id })
     .maybeSingle();
+  // Couldn't read it: leave the item as shown rather than dropping it.
+  if (error) return;
   const docKey = docKeyOf(collection, project_id);
   const d = doc(docKey);
   if (data) d.rows.set(id, serverRow(data));

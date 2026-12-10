@@ -139,7 +139,13 @@ export function useClientNotesSync(project, enabled) {
       const next = applyClientNotes(shots, feedback);
       if (next !== shots) sharedStore.write(key, next);
     };
+    // Only tabs someone is looking at ask the server, and a burst of focus
+    // events (clicking back into the window) fetches once, not each time.
+    let lastFetch = 0;
     const refresh = async () => {
+      if (document.hidden) return;
+      if (Date.now() - lastFetch < 15_000) return;
+      lastFetch = Date.now();
       try {
         feedback = await loadProjectFeedback(project.id);
         loaded = true;

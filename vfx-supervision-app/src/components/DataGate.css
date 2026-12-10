@@ -27,3 +27,9 @@
 .sync-error-close:hover {
   color: var(--text-primary);
 }
+
+/* A save waiting on the connection to come back. */
+.sync-reconnecting {
+  border-color: var(--warning, #f5a524);
+  color: var(--warning, #f5a524);
+}

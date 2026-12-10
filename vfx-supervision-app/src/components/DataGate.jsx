@@ -47,6 +47,11 @@ export default function DataGate({ children }) {
   return (
     <>
       {children}
+      {status.reconnecting && !status.error && (
+        <div className="sync-error sync-reconnecting" role="status">
+          <span>Connection dropped — retrying a save…</span>
+        </div>
+      )}
       {status.error && (
         <div className="sync-error" role="alert">
           <span>{status.error}</span>
