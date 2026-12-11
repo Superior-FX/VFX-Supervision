@@ -60,3 +60,17 @@
   background: #ff4d4d38;
   box-shadow: 0 0 0 1px var(--note-red);
 }
+
+/* The client's frame notes, inside their notes card: same red as above.
+   Their overall comment stays neutral. */
+.artist-review-client .cfb-frames li {
+  padding: 6px 10px;
+  border: 1px solid var(--note-red);
+  border-radius: 6px;
+  background: #ff4d4d1a;
+  color: var(--note-red);
+}
+
+.artist-review-client .cfb-drawn {
+  color: inherit;
+}
