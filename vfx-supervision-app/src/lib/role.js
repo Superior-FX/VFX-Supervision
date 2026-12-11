@@ -43,7 +43,7 @@ export function primaryRole(roles) {
 
 // { profile, roles, can(permission), isAdmin, isArtistOnly, primaryRole,
 //   finalStatus, canFinal(status), canSendToClient(status), canSendToDi(status),
-//   canUnfinal(status) }
+//   canUndoDi(status), canUnfinal(status) }
 export function useRole() {
   const { profile } = useAuth();
   const roles = profile?.roles ?? [];
@@ -73,6 +73,8 @@ export function useRole() {
     canSendToDi: (status) =>
       finalStatusFor(roles) === "final" &&
       ["pending", "comp_approved", "client_review", "client_approved"].includes(status),
+    // Undo Pending DI: back to Client Approved. Same people who send it.
+    canUndoDi: (status) => finalStatusFor(roles) === "final" && status === "pending_di",
     // Unfinal: takes a finaled task back to Pending so it re-enters Review &
     // Dailies. Anyone but an Artist can undo one.
     canUnfinal: (status) => rolesCan(roles, "unfinal") && status === "final",

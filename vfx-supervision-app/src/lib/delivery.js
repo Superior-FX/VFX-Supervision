@@ -157,28 +157,35 @@ async function moveContents(dir, makeDest, onFile) {
 
 const stampNow = () => new Date().toISOString().slice(0, 16).replace("T", "_").replace(":", "");
 
+// Moves whatever is in submissions/<shot>/{full_res,proxy}/ to
+// zzz_superseded/<stamp>/ there. Returns that path, or null if it was empty.
+export async function setAsideSubmission(rootHandle, shotCode) {
+  const { shotDir, fullResDir, proxyDir, path } = await getSubmissionFolders(rootHandle, shotCode);
+  const stamp = stampNow();
+  let stampDir;
+  const stampFolder = async () =>
+    (stampDir ??= await (await shotDir.getDirectoryHandle("zzz_superseded", { create: true })).getDirectoryHandle(
+      stamp,
+      { create: true }
+    ));
+  const moved =
+    (await moveContents(fullResDir, async () => (await stampFolder()).getDirectoryHandle("full_res", { create: true }))) +
+    (await moveContents(proxyDir, async () => (await stampFolder()).getDirectoryHandle("proxy", { create: true })));
+  return moved ? `${path}/zzz_superseded/${stamp}` : null;
+}
+
 // plan: from planDelivery (null/empty = no full-res to send: only the proxy
 // is added, and whatever is already in full_res/ — e.g. frames put there
 // by hand — is left exactly as it is). proxy: { name, file } | null.
 // onProgress(stage, fraction). Returns { path, fullResCount, superseded }.
 export async function sendSubmission(rootHandle, shotCode, { plan, proxy, onProgress }) {
-  const { shotDir, fullResDir, proxyDir, path } = await getSubmissionFolders(rootHandle, shotCode);
+  const { fullResDir, proxyDir, path } = await getSubmissionFolders(rootHandle, shotCode);
   const items = plan?.items ?? [];
 
   let superseded = null;
   if (items.length) {
     onProgress?.("Moving the earlier submission aside…", null);
-    const stamp = stampNow();
-    let stampDir;
-    const stampFolder = async () =>
-      (stampDir ??= await (await shotDir.getDirectoryHandle("zzz_superseded", { create: true })).getDirectoryHandle(
-        stamp,
-        { create: true }
-      ));
-    const moved =
-      (await moveContents(fullResDir, async () => (await stampFolder()).getDirectoryHandle("full_res", { create: true }))) +
-      (await moveContents(proxyDir, async () => (await stampFolder()).getDirectoryHandle("proxy", { create: true })));
-    if (moved) superseded = `${path}/zzz_superseded/${stamp}`;
+    superseded = await setAsideSubmission(rootHandle, shotCode);
   }
 
   const total = items.reduce((n, i) => n + i.file.size, 0) || 1;
@@ -234,8 +241,9 @@ async function listDirFiles(dir) {
   return files;
 }
 
-// shots: [{ shotCode, version }]. Moves each shot in turn and stops at the
-// first failure. Returns { name, path, done: [{ shotCode, fileCount, bytes,
+// shots: [{ shotCode, version, tracked }]. tracked: marked Pending DI without
+// copying anything, so there are no files to move — it's only recorded.
+// Moves each shot in turn and stops at the first failure. Returns { name, path, done: [{ shotCode, fileCount, bytes,
 // summary }], error } — done lists only the shots that really moved, so the
 // caller records exactly those even when a later one failed.
 export async function createDelivery(rootHandle, name, shots, { onProgress } = {}) {
@@ -243,7 +251,11 @@ export async function createDelivery(rootHandle, name, shots, { onProgress } = {
   const deliveriesDir = await rootHandle.getDirectoryHandle(DELIVERIES_FOLDER, { create: true });
   const deliveryDir = await deliveriesDir.getDirectoryHandle(name, { create: true });
   const done = [];
-  for (const [i, { shotCode, version }] of shots.entries()) {
+  for (const [i, { shotCode, version, tracked }] of shots.entries()) {
+    if (tracked) {
+      done.push({ shotCode, fileCount: 0, bytes: 0, summary: null });
+      continue;
+    }
     try {
       const stage = `${shotCode} (${i + 1}/${shots.length})`;
       onProgress?.(`Moving ${stage}…`);

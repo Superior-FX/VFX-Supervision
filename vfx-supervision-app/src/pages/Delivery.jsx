@@ -36,6 +36,9 @@ const fmtDateTime = (iso) =>
 const isReady = (task) =>
   task.status === "pending_di" && task.submission && task.delivery?.submissionAt !== task.submission.at;
 
+// Marked Pending DI with "don't create full-res": nothing in submissions/.
+const isTracked = (task) => Boolean(task.submission?.tracked);
+
 async function buildSheet(project, delivery) {
   const { buildStyledWorkbookBlob } = await import("../lib/xlsx.js");
   const logoBuffer = await fetch(sfxLogo).then((res) => res.arrayBuffer());
@@ -135,13 +138,14 @@ export default function Delivery() {
       const result = await createDelivery(
         folder.rootHandle,
         name,
-        rows.map((r) => ({ shotCode: r.shot.shotCode, version: Math.max(...r.tasks.map((t) => t.version ?? 0)) })),
+        rows.map((r) => ({ shotCode: r.shot.shotCode, version: Math.max(...r.tasks.map((t) => t.version ?? 0)), tracked: r.tasks.every(isTracked) })),
         { onProgress: setStage }
       );
       if (result.done.length === 0) throw new Error(result.error ?? "Nothing was moved.");
 
       const at = new Date().toISOString();
       const id = crypto.randomUUID();
+      const trackedCount = rows.filter((r) => r.tasks.every(isTracked)).length;
       const doneCodes = new Set(result.done.map((d) => d.shotCode));
       const delivered = rows.filter((r) => doneCodes.has(r.shot.shotCode));
       const record = {
@@ -200,7 +204,9 @@ export default function Delivery() {
         }
       }
       setNotice(
-        `${result.path}/ made with ${delivered.length} shot${delivered.length === 1 ? "" : "s"}.${sheetNote}`
+        `${result.path}/ made with ${delivered.length} shot${delivered.length === 1 ? "" : "s"}.${
+          trackedCount ? ` ${trackedCount} tracked only: no files were moved for ${trackedCount === 1 ? "it" : "them"}.` : ""
+        }${sheetNote}`
       );
       if (result.error) {
         setError(`Stopped partway — ${result.error}. The shots listed above were delivered; the rest are still ready.`);
@@ -249,7 +255,8 @@ export default function Delivery() {
       <div className="card delivery-intro">
         Shots sent with <strong>Pending DI Approval</strong> wait here in <code>{SUBMISSIONS_FOLDER}/&lt;shot&gt;/</code>.
         Tick the ones going out, then <strong>Create delivery</strong>: they're moved into one dated folder,{" "}
-        <code>{DELIVERIES_FOLDER}/YYYY-MM-DD/&lt;shot&gt;/</code>. Statuses don't change — click <strong>Final</strong>{" "}
+        <code>{DELIVERIES_FOLDER}/YYYY-MM-DD/&lt;shot&gt;/</code>. Shots marked <strong>tracked only</strong> had no
+        full-res created: they're listed in the delivery, with no files moved. Statuses don't change — click <strong>Final</strong>{" "}
         yourself once editorial has them.
       </div>
 
@@ -308,7 +315,11 @@ export default function Delivery() {
                     const fr = t.submission.fullRes;
                     return (
                       <span key={t.id}>
-                        {fr ? formatFrames(fr) || fr.label : "proxy only — add full-res by hand"}
+                        {isTracked(t)
+                          ? "tracked only — no files"
+                          : fr
+                            ? formatFrames(fr) || fr.label
+                            : "proxy only — add full-res by hand"}
                         {t.submission.problems?.length > 0 && (
                           <span className="pill pill-danger" title={t.submission.problems.join("\n")}>
                             sent with problems

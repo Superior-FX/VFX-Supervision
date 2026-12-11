@@ -18,7 +18,7 @@ import {
   readFileFrom,
   withFolderTimeout,
 } from "../lib/fsAccess.js";
-import { planDelivery, sendSubmission } from "../lib/delivery.js";
+import { planDelivery, sendSubmission, setAsideSubmission } from "../lib/delivery.js";
 import { listVersionRenderFiles } from "../lib/hqProxy.js";
 import { scopedKey, useActiveProject } from "../lib/projects.js";
 import { hasContent, loadProjectFeedback } from "../lib/reviewFeedback.js";
@@ -44,7 +44,7 @@ import "./Review.css";
 
 export default function Review() {
   const project = useActiveProject();
-  const { can, canFinal, canSendToClient, canSendToDi, canUnfinal, finalStatus } = useRole();
+  const { can, canFinal, canSendToClient, canSendToDi, canUndoDi, canUnfinal, finalStatus } = useRole();
   const canDecide = can("review_decide");
   const [searchParams, setSearchParams] = useSearchParams();
   const [postReports, setPostReports] = useLocalStorageState(scopedKey("vfx-supe-post-reports", project?.id), []);
@@ -304,8 +304,9 @@ export default function Review() {
     setSearchParams({ task: taskId, shot: shotId });
   };
 
-  // Pending DI Approval: builds submissions/<shot>/{full_res,proxy}/ in the
-  // project folder. The version's full-res files (render/v###/) are checked
+  // Pending DI Approval first asks whether to create the full-res version.
+  // No: only the status changes (submission.tracked), nothing is copied.
+  // Yes: builds submissions/<shot>/{full_res,proxy}/ in the project folder. The version's full-res files (render/v###/) are checked
   // for missing / empty frames, renamed <shot>_v###.<frame>.<ext> and
   // copied into full_res/; its review proxy goes into proxy/. Anything an
   // earlier send left there is moved to zzz_superseded/, never deleted. The
@@ -316,11 +317,14 @@ export default function Review() {
   // { taskId, plan, legacy, proxyFile } while the supervisor decides
   // whether to send a version whose frames failed the completeness check.
   const [diConfirm, setDiConfirm] = useState(null);
+  // The question on screen: "send" (create full-res?), "undo", or null.
+  const [diAsk, setDiAsk] = useState(null);
   // What the last send did — stays up after the task leaves the queue.
   const [diNotice, setDiNotice] = useState("");
   useEffect(() => {
     setDiError("");
     setDiConfirm(null);
+    setDiAsk(null);
   }, [current?.task.id]);
 
   // Reads the proxy + the version's full-res files and plans the copy.
@@ -389,6 +393,7 @@ export default function Review() {
   const withDiBusy = async (work) => {
     if (!current || diBusy) return;
     setDiBusy(true);
+    setDiAsk(null);
     setDiError("");
     setDiNotice("");
     try {
@@ -411,6 +416,58 @@ export default function Review() {
       }
       await runDi(prepared);
     });
+
+  // Pending DI without creating anything: just the status.
+  const trackDi = () => {
+    if (!current || diBusy) return;
+    const { shot, task } = current;
+    setDiAsk(null);
+    setDiError("");
+    act("pending_di", { submission: { tracked: true, version: task.version, at: new Date().toISOString(), fullRes: null } });
+    setDiNotice(`${shot.shotCode} ${task.type} ${formatVersion(task.version)} is Pending DI Approval. No files were copied.`);
+  };
+
+  // Back to Client Approved. What was copied for it is moved to
+  // zzz_superseded/ so it can't end up in a later delivery — unless it
+  // already went out, or another task on the shot is waiting in the same
+  // folder. A folder problem never blocks the undo; it's reported instead.
+  const undoDi = async () => {
+    if (!current || diBusy) return;
+    const { shot, task } = current;
+    const inSubmissions = (t) =>
+      t.status === "pending_di" && t.submission && !t.submission.tracked && t.delivery?.submissionAt !== t.submission.at;
+    const label = `${shot.shotCode} ${task.type}`;
+    let files = "";
+    setDiAsk(null);
+    setDiError("");
+    setDiNotice("");
+    if (inSubmissions(task)) {
+      const where = task.submission.folder ?? "the submissions folder";
+      if (shot.tasks.some((t) => t.id !== task.id && inSubmissions(t))) {
+        files = ` Its files are still in ${where}/, which another task on this shot is using.`;
+      } else {
+        setDiBusy(true);
+        setDiStage("Moving its files aside…");
+        try {
+          if (folder.status !== "connected" || !folder.rootHandle) throw new Error("the project folder isn't connected");
+          const moved = await setAsideSubmission(folder.rootHandle, shot.shotCode);
+          if (moved) files = ` Its files were moved to ${moved}/.`;
+        } catch (err) {
+          files = ` Its files couldn't be moved aside (${err?.message ?? err}), so check ${where}/ by hand.`;
+        } finally {
+          setDiBusy(false);
+          setDiStage("");
+        }
+      }
+    } else if (task.submission && !task.submission.tracked) {
+      files = ` It was already in delivery ${task.delivery.name}; those files weren't touched.`;
+    }
+    patchTaskById(shot.id, task.id)((t) =>
+      t.status === "pending_di" ? applyTaskPatch(t, { status: "client_approved", submission: undefined }) : t
+    );
+    setDiNotice(`${label} is back to Client Approved.${files}`);
+    setSearchParams({ task: task.id, shot: shot.id });
+  };
 
   const sendToDiAnyway = () =>
     withDiBusy(async () => {
@@ -545,11 +602,20 @@ export default function Review() {
               )}
               {canSendToDi(current.task.status) && current.task.reviewFile && (
                 <div
-                  className={`btn btn-secondary${diBusy || diConfirm ? " is-disabled" : ""}`}
-                  onClick={diConfirm ? undefined : sendToDi}
-                  title="Client approved: copy this version's full-res frames + proxy into submissions/<shot>/ and wait on DI"
+                  className={`btn btn-secondary${diBusy || diConfirm || diAsk ? " is-disabled" : ""}`}
+                  onClick={diConfirm || diAsk ? undefined : () => setDiAsk("send")}
+                  title="Client approved: wait on DI. Asks whether to create the full-res version"
                 >
                   {diBusy ? diStage || "Building submission…" : "Pending DI Approval"}
+                </div>
+              )}
+              {canUndoDi(current.task.status) && (
+                <div
+                  className={`btn btn-secondary${diBusy || diAsk ? " is-disabled" : ""}`}
+                  onClick={diAsk ? undefined : () => setDiAsk("undo")}
+                  title="Take back Pending DI Approval: the task goes back to Client Approved"
+                >
+                  {diBusy ? diStage || "Undoing…" : "Undo Pending DI"}
                 </div>
               )}
               {canFinal(current.task.status) && (
@@ -564,6 +630,39 @@ export default function Review() {
             </>
           )}
         </div>
+        {diAsk === "send" && (
+          <div className="review-di-confirm review-di-ask">
+            <span className="review-di-confirm-title">Create the full-res version?</span>
+            <p>
+              <b>Yes</b> copies {formatVersion(current.task.version)}'s full-res render and its proxy into
+              submissions/{current.shot.shotCode}/. <b>No</b> only marks it Pending DI Approval; nothing is copied.
+            </p>
+            <div className="review-di-confirm-actions">
+              <div className="btn btn-secondary" onClick={() => setDiAsk(null)}>
+                Cancel
+              </div>
+              <div className="btn btn-secondary" onClick={trackDi}>
+                No, just track it
+              </div>
+              <div className="btn btn-primary" onClick={sendToDi}>
+                Yes, create full-res
+              </div>
+            </div>
+          </div>
+        )}
+        {diAsk === "undo" && (
+          <div className="review-di-confirm review-di-ask">
+            <span className="review-di-confirm-title">Send it back to Client Approved?</span>
+            <div className="review-di-confirm-actions">
+              <div className="btn btn-secondary" onClick={() => setDiAsk(null)}>
+                Cancel
+              </div>
+              <div className="btn btn-danger" onClick={undoDi}>
+                Undo Pending DI
+              </div>
+            </div>
+          </div>
+        )}
         {diConfirm && (
           <div className="review-di-confirm">
             <span className="review-di-confirm-title">

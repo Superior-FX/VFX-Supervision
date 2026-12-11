@@ -16,8 +16,9 @@
 //   pending / comp_approved / client_review -> client_approved (automatic:
 //      the client clicked Approved on the submitted version)
 //   -> pending_di (VFX Supervisor clicks Pending DI Approval in Review &
-//      Dailies: builds submissions/<shot>/{full_res,proxy}/ in the project
-//      folder and copies the approved proxy into proxy/)
+//      Dailies, which asks whether to create the full-res version: Yes builds
+//      submissions/<shot>/{full_res,proxy}/ in the project folder, No only
+//      tracks the status). Undo Pending DI goes back to client_approved.
 //   -> final (our internal Final: delivered to editorial, completely done)
 export const TASK_STATUSES = {
   assigned: { label: "Assigned", tone: null },

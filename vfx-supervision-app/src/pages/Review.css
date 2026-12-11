@@ -349,3 +349,15 @@
 .review-finaled-notice span:first-child {
   flex: 1;
 }
+
+.review-di-ask {
+  border-color: var(--di);
+}
+
+.review-di-ask .review-di-confirm-title {
+  color: inherit;
+}
+
+.review-di-ask p {
+  margin: 6px 0 8px;
+}
