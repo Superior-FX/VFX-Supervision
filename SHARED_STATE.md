@@ -112,3 +112,6 @@ run `git config core.hooksPath .githooks` from the repo root.
 - 2026-12-10T21:27:06-06:00 — **Will Cox** (Atom-Smasher) — `ccef3e2` Shot Viewer: client's frame notes in red too
 - 2026-12-11T01:20:25-06:00 — **Will Cox** (Atom-Smasher) — `abfded3` Stop the endless save loop that was overloading the database
 - 2026-12-11T02:13:23-06:00 — **Will Cox** (Atom-Smasher) — `18559a5` Name review proxies with the internal version first: i014_v003
+- 2026-12-11T03:05:30-06:00 — **Will Cox** (Atom-Smasher) — `4d6607a` SHARED_STATE: log eb3de4c, f4e9348, ccef3e2, abfded3, 18559a5
+- 2026-12-11T03:10:45-06:00 — **Will Cox** (Atom-Smasher) — `e6ac39c` Unfinal from Review & Dailies, and from the spreadsheet's Final pills
+- 2026-12-11T03:17:19-06:00 — **Will Cox** (Atom-Smasher) — `72e8f0c` Pending DI: ask whether to create full-res, and let it be undone
