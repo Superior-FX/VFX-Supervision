@@ -32,3 +32,31 @@
 .artist-review-client {
   margin-top: 10px;
 }
+
+/* Frame notes in red so they can't be missed when a shot is opened. Scoped
+   to this page: Review & Dailies and the client page keep the neutral look,
+   and the general (supe) notes stay neutral here too. */
+.artist-review {
+  --note-red: #ff4d4d;
+}
+
+.artist-review .aplayer-list > .label,
+.artist-review .aplayer-note:not(.aplayer-note-empty) > .label,
+.artist-review .aplayer-list-rows .aplayer-list-frame,
+.artist-review .aplayer-list-rows .aplayer-list-note,
+.artist-review .aplayer-list-rows .aplayer-list-note em {
+  color: var(--note-red);
+}
+
+.artist-review .aplayer-list-rows .aplayer-list-row,
+.artist-review .aplayer-note-readonly {
+  border-color: var(--note-red);
+  background: #ff4d4d1a;
+  color: var(--note-red);
+}
+
+/* The frame on screen: a heavier fill and outline. */
+.artist-review .aplayer-list-rows .aplayer-list-row.is-current {
+  background: #ff4d4d38;
+  box-shadow: 0 0 0 1px var(--note-red);
+}

@@ -235,7 +235,7 @@ export default function ArtistReview() {
   const playerSrc = viewingPlate ? plateUrl : videoUrl;
 
   return (
-    <div className="review">
+    <div className="review artist-review">
       <div className="review-header">
         <span className="review-title">SHOT VIEWER</span>
         <span className={`pill${status.tone ? ` pill-${status.tone}` : ""}`}>{status.label}</span>
