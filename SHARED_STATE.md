@@ -107,3 +107,8 @@ run `git config core.hooksPath .githooks` from the repo root.
 - 2026-12-09T00:26:45-06:00 — **Will Cox** (Atom-Smasher) — `05e65a0` Submit waits for the cloud and verifies; saves merge instead of overwriting
 - 2026-12-09T00:42:59-06:00 — **Will Cox** (Atom-Smasher) — `6e6bec5` Saves: never give up on a moving record; carry the merge baseline safely
 - 2026-12-10T00:29:58-06:00 — **Will Cox** (Atom-Smasher) — `cb87cd0` Back off when the database struggles: throttle re-reads, retry dropped saves
+- 2026-12-10T12:42:19-06:00 — **Will Cox** (Atom-Smasher) — `eb3de4c` SHARED_STATE: log 49cfd8e, 05e65a0, 6e6bec5, cb87cd0
+- 2026-12-10T21:19:24-06:00 — **Will Cox** (Atom-Smasher) — `f4e9348` Shot Viewer: annotated frame notes in red so they stand out
+- 2026-12-10T21:27:06-06:00 — **Will Cox** (Atom-Smasher) — `ccef3e2` Shot Viewer: client's frame notes in red too
+- 2026-12-11T01:20:25-06:00 — **Will Cox** (Atom-Smasher) — `abfded3` Stop the endless save loop that was overloading the database
+- 2026-12-11T02:13:23-06:00 — **Will Cox** (Atom-Smasher) — `18559a5` Name review proxies with the internal version first: i014_v003
