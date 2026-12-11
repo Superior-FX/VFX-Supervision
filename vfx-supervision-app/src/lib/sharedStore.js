@@ -342,6 +342,7 @@ export function write(key, nextList) {
   const docKey = docKeyOf(info.collection, info.projectId);
   const d = doc(docKey);
   const seen = new Set();
+  let changed = false;
 
   nextList.forEach((item, position) => {
     const id = item?.id;
@@ -353,9 +354,10 @@ export function write(key, nextList) {
     if (seen.has(sid)) console.error(`Duplicate id ${sid} in ${key} — the later one wins.`);
     seen.add(sid);
     const existing = d.rows.get(sid);
-    if (existing && existing.position === position && (existing.data === item || sameJson(existing.data, item))) {
+    if (existing && existing.position === position && deepEqual(existing.data, item)) {
       return;
     }
+    changed = true;
     d.rows.set(sid, { position, data: item, base: existing?.base ?? null });
     queueWrite(rowKeyOf(info.collection, info.projectId, sid), {
       op: "upsert",
@@ -365,6 +367,7 @@ export function write(key, nextList) {
 
   for (const id of [...d.rows.keys()]) {
     if (seen.has(id)) continue;
+    changed = true;
     d.rows.delete(id);
     queueWrite(rowKeyOf(info.collection, info.projectId, id), {
       op: "delete",
@@ -372,12 +375,9 @@ export function write(key, nextList) {
     });
   }
 
+  if (!changed) return;
   rebuildList(d);
   notify(docKey);
-}
-
-function sameJson(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 // ── Merging a save with someone else's change ────────────────────────────
@@ -385,8 +385,11 @@ function sameJson(a, b) {
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 // Order-insensitive for object keys (the database reorders them), and a key
-// set to undefined counts as missing (it isn't saved).
-function deepEqual(a, b) {
+// set to undefined counts as missing (it isn't saved). Always compare shared
+// data with this, never with JSON.stringify: the reordering makes unchanged
+// data look changed, which once had every open tab re-saving the same shots
+// nonstop until the database fell over (2026-12-09 and 12-11).
+export function deepEqual(a, b) {
   if (a === b) return true;
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
@@ -492,8 +495,8 @@ async function flush(rowKey) {
   q.next = null;
   q.inflight = true;
   let error;
-  // A dropped connection ("Failed to fetch") never reached the cloud, or its
-  // answer got lost: try again for a while instead of giving up. Resending is
+  // A dropped connection ("Failed to fetch") or an overloaded server ("upstream
+  // request timeout") means the save never landed, or its answer got lost: try again for a while instead of giving up. Resending is
   // safe — a save that did land shows up as a conflict and merges cleanly.
   for (let attempt = 0; ; attempt++) {
     error = undefined;
@@ -503,7 +506,7 @@ async function flush(rowKey) {
     } catch (err) {
       error = err;
     }
-    if (!error || !isNetworkError(error) || attempt >= NETWORK_RETRIES.length) break;
+    if (!error || !isTemporaryError(error) || attempt >= NETWORK_RETRIES.length) break;
     console.warn(`Save of ${rowKey} couldn't reach the cloud (${error.message ?? error}) — retrying.`);
     setStatus({ reconnecting: true });
     await waitForRetry(NETWORK_RETRIES[attempt]);
@@ -518,7 +521,7 @@ async function flush(rowKey) {
   q.error = error ?? null;
   if (error) {
     console.error("Couldn't save to the cloud:", error, op);
-    if (isNetworkError(error)) {
+    if (isTemporaryError(error)) {
       setStatus({
         reconnecting: false,
         error: "Couldn't reach the cloud, so a change wasn't saved. Check your connection, then refresh the page.",
@@ -537,11 +540,17 @@ async function flush(rowKey) {
 // (about two and a half minutes in all).
 const NETWORK_RETRIES = [1, 2, 4, 8, 15, 30, 30, 60];
 
-function isNetworkError(err) {
+// The connection dropped, or the server was too busy to answer: worth another
+// try, unlike a save the database refused (e.g. no permission).
+function isTemporaryError(err) {
   const msg = String(err?.message ?? err ?? "");
   return (
     err?.name === "TypeError" ||
-    /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(msg)
+    // Postgres: out of resources, shutting down/starting up, statement timeout.
+    // PostgREST: can't reach the database, or no free connection.
+    /^(53...|57P0.|57014|PGRST00[0-3])$/.test(err?.code ?? "") ||
+    /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(msg) ||
+    /upstream|timed? ?out|bad gateway|service unavailable|error code 5\d\d/i.test(msg)
   );
 }
 

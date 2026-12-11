@@ -64,8 +64,6 @@ function mirrorFor(shot, task, rows) {
   return Object.keys(byVersion).length ? byVersion : undefined;
 }
 
-const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-
 // Returns the same array if nothing changes.
 export function applyClientNotes(shots, feedback) {
   if (!shots.length) return shots;
@@ -108,7 +106,7 @@ export function applyClientNotes(shots, feedback) {
         }
       }
       const mirror = mirrorFor(shot, task, content);
-      if (!sameJson(task.clientFeedback, mirror)) {
+      if (!sharedStore.deepEqual(task.clientFeedback, mirror)) {
         const { clientFeedback: _old, ...rest } = task;
         task = mirror ? { ...rest, clientFeedback: mirror } : rest;
       }
@@ -123,18 +121,18 @@ export function applyClientNotes(shots, feedback) {
 }
 
 // Runs for the open project: fetches the client's feedback now, every
-// minute and whenever the window regains focus, and re-checks whenever the
-// shots change (e.g. once the shared data has loaded).
+// minute and whenever the window regains focus, and updates the shots from it.
+//
+// It only ever writes right after a fetch, never in response to the shots
+// changing: this writes to the shots itself, so reacting to them can loop,
+// and two tabs holding different feedback would keep undoing each other.
 export function useClientNotesSync(project, enabled) {
   useEffect(() => {
     if (!enabled || !project?.id) return;
     const key = scopedKey("vfx-supe-post-reports", project.id);
     let cancelled = false;
-    let feedback = [];
-    let loaded = false;
 
-    const apply = () => {
-      if (cancelled || !loaded) return;
+    const apply = (feedback) => {
       const shots = sharedStore.read(key);
       const next = applyClientNotes(shots, feedback);
       if (next !== shots) sharedStore.write(key, next);
@@ -142,29 +140,29 @@ export function useClientNotesSync(project, enabled) {
     // Only tabs someone is looking at ask the server, and a burst of focus
     // events (clicking back into the window) fetches once, not each time.
     let lastFetch = 0;
+    let fetching = false;
     const refresh = async () => {
-      if (document.hidden) return;
+      if (document.hidden || fetching) return;
       if (Date.now() - lastFetch < 15_000) return;
       lastFetch = Date.now();
+      fetching = true;
       try {
-        feedback = await loadProjectFeedback(project.id);
-        loaded = true;
-        apply();
+        const feedback = await loadProjectFeedback(project.id);
+        if (!cancelled) apply(feedback);
       } catch {
         // Feedback table missing or unreadable: nothing to flag.
+      } finally {
+        fetching = false;
       }
     };
 
     refresh();
     const timer = setInterval(refresh, POLL_MS);
     window.addEventListener("focus", refresh);
-    // Deferred so the write doesn't happen inside the store's own notify.
-    const unsubscribe = sharedStore.subscribe(key, () => setTimeout(apply, 0));
     return () => {
       cancelled = true;
       clearInterval(timer);
       window.removeEventListener("focus", refresh);
-      unsubscribe();
     };
   }, [project?.id, enabled]);
 }
