@@ -14,6 +14,7 @@ import {
   unnotedText,
 } from "../../lib/shotNotes.js";
 import { formatVersion } from "../../lib/fsAccess.js";
+import { useRole } from "../../lib/role.js";
 import { formatFeedbackDate } from "../../lib/reviewFeedback.js";
 import { assigneesLabel, getAssignees } from "../../lib/taskAssignees.js";
 import "./ShotSpreadsheet.css";
@@ -158,6 +159,7 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
   const sceneOptions = useMemo(() => [...new Set(shots.map((s) => s.scene).filter(Boolean))], [shots]);
   const visible = sceneFilter ? shots.filter((s) => s.scene === sceneFilter) : shots;
   const readOnly = !canEdit;
+  const { canUnfinal } = useRole();
 
   if (shots.length === 0) {
     return (
@@ -331,12 +333,13 @@ export default function ShotSpreadsheet({ shots, feedback, onPatch, onSaveSupNot
                       {shot.tasks.length === 0 && <span className="sheet-static">—</span>}
                       {shot.tasks.map((task) => {
                         const status = taskStatusInfo(task.status);
-                        const reviewable = isInReview(task.status);
+                        // A finaled task opens in Review too: that's where Unfinal is.
+                        const reviewable = isInReview(task.status) || canUnfinal(task.status);
                         return (
                           <span
                             key={task.id}
                             className={`pill${status.tone ? ` pill-${status.tone}` : ""}${reviewable ? " sheet-task-link" : ""}`}
-                            title={`${task.type}: ${status.label} · ${assigneesLabel(task)}${reviewable ? " · click to review" : ""}`}
+                            title={`${task.type}: ${status.label} · ${assigneesLabel(task)}${reviewable ? (task.status === "final" ? " · click to open or Unfinal" : " · click to review") : ""}`}
                             onClick={reviewable ? () => navigate(`/review?task=${task.id}&shot=${shot.id}`) : undefined}
                           >
                             {task.type} · {status.label}

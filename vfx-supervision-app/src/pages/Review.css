@@ -329,3 +329,23 @@
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
+
+.review-unfinal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.review-finaled-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--success);
+  font: 12px var(--font-body);
+}
+
+.review-finaled-notice span:first-child {
+  flex: 1;
+}

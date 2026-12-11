@@ -44,7 +44,7 @@ import "./Review.css";
 
 export default function Review() {
   const project = useActiveProject();
-  const { can, canFinal, canSendToClient, canSendToDi, finalStatus } = useRole();
+  const { can, canFinal, canSendToClient, canSendToDi, canUnfinal, finalStatus } = useRole();
   const canDecide = can("review_decide");
   const [searchParams, setSearchParams] = useSearchParams();
   const [postReports, setPostReports] = useLocalStorageState(scopedKey("vfx-supe-post-reports", project?.id), []);
@@ -283,7 +283,25 @@ export default function Review() {
           : s
       )
     );
+    setFinaled(
+      status === "final"
+        ? { shotId: current.shot.id, taskId: current.task.id, label: `${current.shot.shotCode} ${current.task.type}` }
+        : null
+    );
     setSearchParams({});
+  };
+
+  // The task just finaled here: it leaves the list at once, so a message
+  // stays up with a way to take it back.
+  const [finaled, setFinaled] = useState(null);
+  // Unfinal on a finaled task opened here asks first; this is the task id.
+  const [unfinalAsk, setUnfinalAsk] = useState(null);
+  // Back to Pending, and kept on screen so the next call can be made.
+  const unfinal = (shotId, taskId) => {
+    patchTaskById(shotId, taskId)((t) => (canUnfinal(t.status) ? applyTaskPatch(t, { status: "pending" }) : t));
+    setFinaled(null);
+    setUnfinalAsk(null);
+    setSearchParams({ task: taskId, shot: shotId });
   };
 
   // Pending DI Approval: builds submissions/<shot>/{full_res,proxy}/ in the
@@ -481,7 +499,26 @@ export default function Review() {
         {hq.buttons}
         {hq.dialog}
         <div className="review-viewing-other">
-          <span>{taskStatusInfo(current.task.status).label} — look only, nothing to decide here.</span>
+          <span>
+            {taskStatusInfo(current.task.status).label} — look only
+            {canUnfinal(current.task.status) ? ". Unfinal it to make changes." : ", nothing to decide here."}
+          </span>
+          {canUnfinal(current.task.status) &&
+            (unfinalAsk === current.task.id ? (
+              <div className="review-unfinal">
+                <span>Send it back to Pending?</span>
+                <div className="btn btn-danger" onClick={() => unfinal(current.shot.id, current.task.id)}>
+                  Unfinal
+                </div>
+                <div className="btn btn-secondary" onClick={() => setUnfinalAsk(null)}>
+                  Cancel
+                </div>
+              </div>
+            ) : (
+              <div className="btn btn-secondary" onClick={() => setUnfinalAsk(current.task.id)}>
+                Unfinal
+              </div>
+            ))}
         </div>
       </>
     ) : isLatest ? (
@@ -588,6 +625,18 @@ export default function Review() {
         showCode={project?.showCode}
         impact="review proxies can't be played"
       />
+
+      {finaled && (
+        <div className="review-finaled-notice">
+          <span>{finaled.label} marked Final.</span>
+          <div className="btn btn-secondary" onClick={() => unfinal(finaled.shotId, finaled.taskId)}>
+            Unfinal
+          </div>
+          <span className="review-di-notice-close" onClick={() => setFinaled(null)} title="Dismiss">
+            ×
+          </span>
+        </div>
+      )}
 
       {!everything.some((r) => r.task.version != null) && <div className="card review-empty">Nothing has been submitted yet.</div>}
       {everything.length > 0 && queue.length === 0 && !showAll && (
