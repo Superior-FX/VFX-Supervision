@@ -12,6 +12,7 @@ import {
   fileExists,
   formatVersion,
   proxyName,
+  proxyNamesOfVersion,
   getTaskReviewFolder,
   getTaskUploadFolder,
   getTaskVersionRenderFolder,
@@ -19,6 +20,7 @@ import {
   latestProxyVersionIn,
   pickSequenceFolder,
   pickVideoFile,
+  readFileFrom,
   readFolderFiles,
 } from "../lib/fsAccess.js";
 import { scopedKey, useActiveProject } from "../lib/projects.js";
@@ -30,6 +32,7 @@ import { useLocalStorageState } from "../lib/useLocalStorageState.js";
 import { useProjectFolder } from "../lib/useProjectFolder.js";
 import { useLeaveGuard } from "../lib/useLeaveGuard.js";
 import { fetchSaved, whenSaved } from "../lib/sharedStore.js";
+import { formatInternal, internalFromName } from "../lib/versionLabel.js";
 import { findUnfinishedVideo } from "../lib/videoCheck.js";
 import "./Upload.css";
 
@@ -87,12 +90,11 @@ export default function Upload() {
   // Shown when an upload went through but no review proxy came out of it —
   // otherwise that only ever reached the browser console.
   const [proxyWarning, setProxyWarning] = useState("");
-  // Review proxies written for this submission: [{ name, sourceId }]. A video
+  // Review proxies written for this submission: [{ name, kind, sourceId }]. A video
   // and a sequence each get their own (…_vid_proxy / …_seq_proxy); sourceId
   // is the selectedFiles entry a proxy was made from, so removing that entry
   // removes its proxy too. The most recent one is what Review & Dailies plays.
   const [sessionProxies, setSessionProxies] = useState([]);
-  const reviewFileName = sessionProxies.at(-1)?.name ?? null;
   // Each submission's renders go into their own render/v###/ folder and its
   // proxy gets the same number. "up" (the default) takes the next
   // version number; "overwrite" reuses the latest number and, on Submit,
@@ -105,6 +107,10 @@ export default function Upload() {
   // { renderDir, reviewDir } for this submission, set with sessionVersion.
   // renderDir is the version's own folder, render/v###/.
   const [sessionDirs, setSessionDirs] = useState(null);
+  // The artist's own render version (i014), as typed. Filled in from the
+  // picked render's file name; kept in the proxy's name and on the version.
+  const [internalInput, setInternalInput] = useState("");
+  const internal = internalInput === "" ? null : Number(internalInput);
   const supported = isFsAccessSupported();
 
   const currentArtist = useCurrentArtist(artists);
@@ -171,7 +177,10 @@ export default function Upload() {
 
   // kind: "vid" (made from an uploaded video) or "seq" (from an image
   // sequence).
-  const proxyNameFor = (version, kind) => proxyName(`${selectedShot.shotCode}_${formatVersion(version)}_${kind}`);
+  const proxyNameFor = (version, kind, internalNumber) =>
+    proxyName(
+      `${selectedShot.shotCode}${internalNumber == null ? "" : `_${formatInternal(internalNumber)}`}_${formatVersion(version)}_${kind}`
+    );
 
   // Files are copied and the proxy made as soon as something is picked, but
   // the task only moves to this version (and Pending) on Submit. Leaving
@@ -190,6 +199,7 @@ export default function Upload() {
     setOverwriteApproved(false);
     setSessionVersion(null);
     setSessionDirs(null);
+    setInternalInput("");
   };
 
   const chooseVersionMode = (mode) => {
@@ -300,10 +310,36 @@ export default function Upload() {
     return !existed;
   };
 
-  const writeProxy = async (dest, blob, kind, sourceId) => {
-    const name = proxyNameFor(dest.version, kind);
+  // Fills in the internal version from the render's name (the first of the
+  // names that has one); without one, whatever was typed stays.
+  const readInternal = (...names) => {
+    const found = names.map(internalFromName).find((n) => n != null) ?? internal;
+    if (found != null) setInternalInput(String(found));
+    return found;
+  };
+
+  // One proxy per kind: a second video replaces the first one's proxy, even
+  // when its internal number (and so its name) is different.
+  const writeProxy = async (dest, blob, kind, sourceId, internalNumber) => {
+    const name = proxyNameFor(dest.version, kind, internalNumber);
     await copyFileInto(dest.reviewDir, name, blob);
-    setSessionProxies((prev) => [...prev.filter((p) => p.name !== name), { name, sourceId }]);
+    for (const old of sessionProxies.filter((p) => p.kind === kind && p.name !== name)) {
+      await dest.reviewDir.removeEntry(old.name).catch(ignoreNotFound);
+    }
+    setSessionProxies((prev) => [...prev.filter((p) => p.kind !== kind), { name, kind, sourceId }]);
+  };
+
+  // The internal version can be corrected after the proxy was written, so on
+  // Submit the proxy under review gets its final name. Returns that name.
+  const finishProxyName = async () => {
+    const proxy = sessionProxies.at(-1);
+    if (!proxy) return null;
+    const name = proxyNameFor(sessionVersion, proxy.kind, internal);
+    if (name === proxy.name) return name;
+    await copyFileInto(sessionDirs.reviewDir, name, await readFileFrom(sessionDirs.reviewDir, proxy.name));
+    setSessionProxies((prev) => prev.map((p) => (p.name === proxy.name ? { ...p, name } : p)));
+    await sessionDirs.reviewDir.removeEntry(proxy.name).catch(ignoreNotFound);
+    return name;
   };
 
   const uploadVideo = async () => {
@@ -334,6 +370,7 @@ export default function Upload() {
           onProgress: (written, total) => reportProgress("Copying video…", written / total),
         });
       }
+      const internalNumber = readInternal(file.name);
       const entryId = crypto.randomUUID();
       setSelectedFiles((prev) => [
         ...prev,
@@ -353,7 +390,7 @@ export default function Upload() {
       // block the actual submitted file from having been uploaded above.
       try {
         const proxyBlob = await generateReviewProxy(file, { onProgress: reportProgress });
-        await writeProxy(dest, proxyBlob, "vid", entryId);
+        await writeProxy(dest, proxyBlob, "vid", entryId, internalNumber);
       } catch (proxyErr) {
         console.error("Review proxy generation failed:", proxyErr);
         setProxyWarning(`The video uploaded, but no review proxy could be made: ${proxyErr?.message || proxyErr}`);
@@ -418,10 +455,11 @@ export default function Upload() {
       const proxySource = groups
         .filter((g) => g.kind === "sequence" && isProxyableFrame(g.files[0]))
         .sort((a, b) => b.files.length - a.files.length)[0];
+      const internalNumber = readInternal((proxySource ?? groups[0]).files[0].name, folderHandle.name);
       if (proxySource) {
         try {
           const proxyBlob = await generateSequenceReviewProxy(proxySource.files, { onProgress: reportProgress });
-          await writeProxy(dest, proxyBlob, "seq", entries[groups.indexOf(proxySource)].id);
+          await writeProxy(dest, proxyBlob, "seq", entries[groups.indexOf(proxySource)].id, internalNumber);
         } catch (proxyErr) {
           console.error("Sequence review proxy generation failed:", proxyErr);
           setProxyWarning(`The frames uploaded, but no review proxy could be made: ${proxyErr?.message || proxyErr}`);
@@ -474,7 +512,7 @@ export default function Upload() {
   };
 
   const canSubmit =
-    Boolean(selectedTask) && selectedFiles.length > 0 && sessionVersion != null && !uploading && !submitting;
+    Boolean(selectedTask) && selectedFiles.length > 0 && sessionVersion != null && internal != null && !uploading && !submitting;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -512,14 +550,14 @@ export default function Upload() {
   };
 
   const submitAndSave = async () => {
+    const reviewFileName = await finishProxyName();
     // An approved overwrite replaces the version's proxy: delete whichever
     // of its old proxies this submission didn't just rewrite. Done here, not
     // at upload time, so Cancel never leaves the version with no proxy.
     const deletedProxies = [];
     if (versionMode === "overwrite") {
-      const keep = new Set(sessionProxies.map((p) => p.name));
-      const legacyName = `${selectedShot.shotCode}_${formatVersion(sessionVersion)}_proxy.mp4`; // from before the vid/seq suffix
-      for (const name of [proxyNameFor(sessionVersion, "vid"), proxyNameFor(sessionVersion, "seq"), legacyName]) {
+      const keep = new Set([...sessionProxies.slice(0, -1).map((p) => p.name), reviewFileName]);
+      for (const name of await proxyNamesOfVersion(sessionDirs.reviewDir, selectedShot.shotCode, sessionVersion)) {
         if (keep.has(name)) continue;
         try {
           await sessionDirs.reviewDir.removeEntry(name);
@@ -559,7 +597,7 @@ export default function Upload() {
     const proxied = sessionProxies.at(-1);
     const proxiedEntry = proxied && selectedFiles.find((f) => f.id === proxied.sourceId);
     const sourceRecord = proxiedEntry
-      ? { kind: proxied.name.includes("_seq_") ? "seq" : "vid", names: proxiedEntry.names }
+      ? { kind: proxied.kind, names: proxiedEntry.names }
       : null;
     setPostReports((prev) =>
       prev.map((s) =>
@@ -577,7 +615,12 @@ export default function Upload() {
                       // one starts with none (they're added in Review).
                       versionHistory: [
                         ...historyKeepingSupNote(t).filter((v) => v.version !== sessionVersion),
-                        { version: sessionVersion, submittedAt: new Date().toISOString(), note: note.trim() || undefined },
+                        {
+                          version: sessionVersion,
+                          internal,
+                          submittedAt: new Date().toISOString(),
+                          note: note.trim() || undefined,
+                        },
                       ].sort((a, b) => a.version - b.version),
                       versionNote: note.trim() || undefined,
                       supNote: undefined,
@@ -715,7 +758,7 @@ export default function Upload() {
 
           {selectedTask && (
             <>
-              <span className="label">Proxy version</span>
+              <span className="label">Review version</span>
               {sessionVersion != null ? (
                 <span className="upload-version-locked">
                   This submission is <span className="pill pill-accent mono">{formatVersion(sessionVersion)}</span>
@@ -765,7 +808,8 @@ export default function Upload() {
                   {reviewPath && (
                     <>
                       <br />
-                      Proxy → {reviewPath}/{selectedShot.shotCode}_{formatVersion(plannedVersion)}_…_proxy.mp4
+                      Proxy → {reviewPath}/{selectedShot.shotCode}_{internal == null ? "i###" : formatInternal(internal)}_
+                      {formatVersion(plannedVersion)}_…_proxy.mp4
                     </>
                   )}
                 </span>
@@ -850,6 +894,25 @@ export default function Upload() {
                   </div>
                 ))}
               </div>
+
+              <span className="label">Internal version</span>
+              <label className="upload-internal">
+                <span className="mono">i</span>
+                <input
+                  className="attach-select"
+                  inputMode="numeric"
+                  maxLength={5}
+                  placeholder="014"
+                  value={internalInput}
+                  disabled={uploading || Boolean(submitting)}
+                  onChange={(e) => setInternalInput(e.target.value.replace(/\D/g, ""))}
+                />
+                <span className={selectedFiles.length > 0 && internal == null ? "upload-internal-needed" : "upload-internal-hint"}>
+                  {selectedFiles.length > 0 && internal == null
+                    ? "No version number was found in the file name. Type your render's version to submit."
+                    : "Your own render version, read from the file name. Clients only see the review version."}
+                </span>
+              </label>
 
               <span className="label">Version note</span>
               <div className="upload-note">

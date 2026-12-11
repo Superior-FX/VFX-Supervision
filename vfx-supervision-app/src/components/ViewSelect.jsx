@@ -1,4 +1,4 @@
-import { formatVersion } from "../lib/fsAccess.js";
+import { versionLabel } from "../lib/versionLabel.js";
 import { isSubmittedVersion } from "../lib/useReviewProxy.js";
 
 // The "what am I looking at" picker shared by Review & Dailies and the
@@ -22,7 +22,7 @@ export default function ViewSelect({ task, choices, hasPlate, value, onChange })
     >
       {choices.map((v) => (
         <option value={String(v)} key={v}>
-          {formatVersion(v)}
+          {versionLabel(task, v)}
           {v === latest ? " — latest" : !isSubmittedVersion(task, v) ? " — not submitted" : ""}
         </option>
       ))}

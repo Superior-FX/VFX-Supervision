@@ -323,3 +323,9 @@
   font: 12px var(--font-body);
   color: var(--warning, var(--text-secondary));
 }
+
+.review-source {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

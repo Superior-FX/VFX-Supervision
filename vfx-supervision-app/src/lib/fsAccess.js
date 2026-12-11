@@ -316,9 +316,11 @@ export async function readFileFrom(dirHandle, name) {
 }
 
 // Versions live only on review proxies, never on render/ itself: a task's
-// proxies in 03_review/<slug>/ are named <shot>_vNNN[_vid|_seq]_proxy.mp4.
+// proxies in 03_review/<slug>/ are named
+// <shot>[_iNNN]_vNNN[_vid|_seq]_proxy.mp4 (iNNN is the artist's internal
+// version, see versionLabel.js; older proxies don't have it).
 // Anything else there (e.g. proxies from before versioning) is ignored.
-const PROXY_VERSION_RE = /^v(\d{3,})(?:_vid|_seq)?_proxy\.mp4$/i;
+const PROXY_VERSION_RE = /^(?:i\d{3,}_)?v(\d{3,})(?:_vid|_seq)?_proxy\.mp4$/i;
 
 // THE naming rule for anything the app generates as a proxy (review mp4s,
 // plate proxies, HQ/UHQ renders and their folders): the name always ends in
@@ -362,6 +364,18 @@ export async function listProxyVersions(reviewDir, shotCode) {
     if (!prev || modified > prev.modified) best.set(version, { name, modified });
   }
   return [...best.entries()].sort((a, b) => a[0] - b[0]).map(([version, { name }]) => ({ version, name }));
+}
+
+// Every proxy of one version, whatever internal number or kind is in its name.
+export async function proxyNamesOfVersion(reviewDir, shotCode, version) {
+  const prefix = `${shotCode}_`;
+  const names = [];
+  for await (const [name, handle] of reviewDir.entries()) {
+    if (handle.kind !== "file" || !name.startsWith(prefix)) continue;
+    const match = name.slice(prefix.length).match(PROXY_VERSION_RE);
+    if (match && Number(match[1]) === version) names.push(name);
+  }
+  return names;
 }
 
 // A shot's plate lives in 00_plates/ (the source) with its review proxy in

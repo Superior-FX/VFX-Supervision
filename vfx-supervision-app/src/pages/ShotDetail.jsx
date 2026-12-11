@@ -5,7 +5,8 @@ import FolderStatusBanner from "../components/FolderStatusBanner.jsx";
 import FootageNotes from "../components/FootageNotes.jsx";
 import { aggregateTaskStatus, taskStatusInfo } from "../data/taskStatus.js";
 import { buildFolderPath, padScene } from "../lib/folderPath.js";
-import { formatVersion, getTaskReviewFolder, listProxyVersions } from "../lib/fsAccess.js";
+import { versionLabel } from "../lib/versionLabel.js";
+import { getTaskReviewFolder, listProxyVersions } from "../lib/fsAccess.js";
 import { scopedKey, useActiveProject } from "../lib/projects.js";
 import { assigneesLabel } from "../lib/taskAssignees.js";
 import { useLocalStorageState } from "../lib/useLocalStorageState.js";
@@ -84,7 +85,7 @@ export default function ShotDetail() {
           task,
           version: v,
           submittedAt,
-          label: `${task.type} ${formatVersion(v)}${v === task.version ? " — latest" : ""}${
+          label: `${task.type} ${versionLabel(task, v)}${v === task.version ? " — latest" : ""}${
             submittedAt ? ` — ${new Date(submittedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""
           }`,
         });
@@ -213,7 +214,7 @@ export default function ShotDetail() {
                 {t.source === "vendor" ? "Outsourced" : "In-house"}
               </span>
               <span className="detail-muted detail-task-who">{assigneesLabel(t)}</span>
-              {t.version && <span className="pill mono">{formatVersion(t.version)}</span>}
+              {t.version && <span className="pill mono">{versionLabel(t, t.version)}</span>}
               <span className={`pill${info.tone ? ` pill-${info.tone}` : ""}`}>{info.label}</span>
             </div>
           );

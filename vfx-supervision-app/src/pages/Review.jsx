@@ -6,6 +6,7 @@ import FolderStatusBanner from "../components/FolderStatusBanner.jsx";
 import { useHqRenders } from "../components/HqRenders.jsx";
 import BrowseControls from "../components/BrowseControls.jsx";
 import ViewSelect from "../components/ViewSelect.jsx";
+import { clientProxyName, sourceRenderName, versionLabel } from "../lib/versionLabel.js";
 import { applyTaskPatch, isInReview, taskStatusInfo } from "../data/taskStatus.js";
 import { versionNotes, withCurrentSupNote } from "../lib/versionNotes.js";
 import { assigneesLabel } from "../lib/taskAssignees.js";
@@ -165,7 +166,7 @@ export default function Review() {
     if (e.kind === "plate") return `${e.shot.shotCode} — Plate`;
     if (e.version == null) return `${e.shot.shotCode} — ${e.task.type} — nothing submitted yet`;
     const latest = e.version === e.task.version;
-    const parts = [`${e.shot.shotCode} — ${e.task.type}${e.version ? ` ${formatVersion(e.version)}` : ""}`];
+    const parts = [`${e.shot.shotCode} — ${e.task.type}${e.version ? ` ${versionLabel(e.task, e.version)}` : ""}`];
     if (latest) parts.push(taskStatusInfo(e.task.status).label);
     else parts.push(isSubmittedVersion(e.task, e.version) ? "older version" : "not submitted");
     parts.push(assigneesLabel(e.task));
@@ -334,15 +335,17 @@ export default function Review() {
 
   const runDi = async ({ plan, legacy, proxyFile }) => {
     const { shot, task } = current;
+    // submissions/ is what goes out, so no internal version number in there.
+    const proxyFileName = clientProxyName(task.reviewFile);
     const result = await sendSubmission(folder.rootHandle, shot.shotCode, {
       plan,
-      proxy: { name: task.reviewFile, file: proxyFile },
+      proxy: { name: proxyFileName, file: proxyFile },
       onProgress: (stage, fraction) =>
         setDiStage(fraction == null ? stage : `${stage} ${Math.round(fraction * 100)}%`),
     });
     act("pending_di", {
       submission: {
-        path: `${result.path}/proxy/${task.reviewFile}`,
+        path: `${result.path}/proxy/${proxyFileName}`,
         folder: result.path,
         version: task.version,
         at: new Date().toISOString(),
@@ -645,7 +648,7 @@ export default function Review() {
           <div className="review-meta">
             <span className="pill pill-accent">{current.shot.shotCode}</span>
             <span className="pill">{viewingPlate ? "Plate" : current.task.type}</span>
-            {!viewingPlate && shownVersion && <span className="pill mono">{formatVersion(shownVersion)}</span>}
+            {!viewingPlate && shownVersion && <span className="pill mono">{versionLabel(current.task, shownVersion)}</span>}
             {viewingNotSubmitted ? (
               <span className="pill pill-danger">Not submitted</span>
             ) : (
@@ -657,6 +660,11 @@ export default function Review() {
             {current.task.status === "client_review" && <span className="pill pill-client">Pending client review</span>}
             <span className="review-meta-assignee">{assigneesLabel(current.task)}</span>
           </div>
+          {!viewingPlate && sourceRenderName(current.task, shownVersion) && (
+            <div className="review-source">
+              Source render: <span className="mono">{sourceRenderName(current.task, shownVersion)}</span>
+            </div>
+          )}
 
           {playerSrc ? (
             // The notes panel goes inside the player so it follows it into

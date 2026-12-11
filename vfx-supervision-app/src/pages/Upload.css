@@ -349,3 +349,24 @@
   border-radius: 6px;
   padding: 8px 12px;
 }
+
+.upload-internal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.upload-internal input {
+  width: 72px;
+}
+
+.upload-internal-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.upload-internal-needed {
+  font-size: 12px;
+  color: var(--warning, #e0a030);
+}

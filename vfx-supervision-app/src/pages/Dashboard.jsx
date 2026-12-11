@@ -7,7 +7,7 @@ import { getVersion, subscribeAny } from "../lib/sharedStore.js";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { aggregateTaskStatus, isInReview, isRevision, statusSince, taskStatusInfo } from "../data/taskStatus.js";
 import { padScene } from "../lib/folderPath.js";
-import { formatVersion } from "../lib/fsAccess.js";
+import { versionLabel } from "../lib/versionLabel.js";
 import { computeImportance } from "../lib/importance.js";
 import {
   STATUS_COLORS,
@@ -479,7 +479,7 @@ function ProjectView({ project, onBack }) {
               <span className="mono dash-list-code">{shot.shotCode}</span>
               <span className="dash-list-main">
                 {task.type}
-                {task.version ? ` · ${formatVersion(task.version)}` : ""}
+                {task.version ? ` · ${versionLabel(task, task.version)}` : ""}
               </span>
               <span className="dash-muted dash-list-who">{assigneesLabel(task)}</span>
               <span className="dash-list-age">{since ? formatAge(since) : "—"}</span>
@@ -492,7 +492,7 @@ function ProjectView({ project, onBack }) {
               <span className="mono dash-list-code">{shot.shotCode}</span>
               <span className="dash-list-main">
                 {task.type}
-                {task.version ? ` · ${formatVersion(task.version)}` : ""}
+                {task.version ? ` · ${versionLabel(task, task.version)}` : ""}
               </span>
               <span className="dash-muted dash-list-who">{assigneesLabel(task)}</span>
               <span className="dash-list-age">{since ? formatAge(since) : "—"}</span>

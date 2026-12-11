@@ -1,6 +1,7 @@
 import { aggregateTaskStatus } from "../data/taskStatus.js";
 import { DECISIONS, approvedWithNotes, formatFeedbackDate, unnotedMarks } from "./reviewFeedback.js";
 import { formatVersion } from "./fsAccess.js";
+import { versionLabel } from "./versionLabel.js";
 import { versionNotes } from "./versionNotes.js";
 
 // Per-shot rollups for the Post Reports spreadsheet and its .xlsx export:
@@ -8,7 +9,7 @@ import { versionNotes } from "./versionNotes.js";
 // (supe) notes on it. Client notes stay up until the client leaves notes on
 // a newer version; anything older is kept for looking back (olderClientNotes).
 
-// [{ task, version: "v003", submittedAt }] for every task that has been
+// [{ task, version: "i014_v003", submittedAt }] for every task that has been
 // submitted. submittedAt is null for versions from before Upload Shot
 // recorded it.
 export function submittedVersions(shot) {
@@ -16,7 +17,7 @@ export function submittedVersions(shot) {
     .filter((t) => t.version != null)
     .map((task) => ({
       task,
-      version: formatVersion(task.version),
+      version: versionLabel(task, task.version),
       submittedAt: versionNotes(task, task.version).submittedAt,
     }));
 }

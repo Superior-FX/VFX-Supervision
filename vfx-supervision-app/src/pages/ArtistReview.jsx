@@ -5,6 +5,7 @@ import BrowseControls from "../components/BrowseControls.jsx";
 import ClientFeedbackEntry from "../components/ClientFeedback.jsx";
 import FolderStatusBanner from "../components/FolderStatusBanner.jsx";
 import ViewSelect from "../components/ViewSelect.jsx";
+import { sourceRenderName, versionLabel } from "../lib/versionLabel.js";
 import { isRevision, taskStatusInfo } from "../data/taskStatus.js";
 import { useCurrentArtist } from "../lib/currentArtist.js";
 import { useRole } from "../lib/role.js";
@@ -126,7 +127,7 @@ export default function ArtistReview() {
     if (e.kind === "plate") return `${e.shot.shotCode} — Plate`;
     if (e.version == null) return `${e.shot.shotCode} — ${e.task.type} — nothing submitted yet`;
     const latest = e.version === e.task.version;
-    const parts = [`${e.shot.shotCode} — ${e.task.type} ${formatVersion(e.version)}`];
+    const parts = [`${e.shot.shotCode} — ${e.task.type} ${versionLabel(e.task, e.version)}`];
     parts.push(
       latest
         ? taskStatusInfo(e.task.status).label
@@ -299,7 +300,7 @@ export default function ArtistReview() {
       <div className="review-meta">
         <span className="pill pill-accent">{shot.shotCode}</span>
         <span className="pill">{viewingPlate ? "Plate" : task.type}</span>
-        {!viewingPlate && shownVersion && <span className="pill mono">{formatVersion(shownVersion)}</span>}
+        {!viewingPlate && shownVersion && <span className="pill mono">{versionLabel(task, shownVersion)}</span>}
         {viewingOld && !isSubmittedVersion(task, view) ? (
           <span className="pill pill-danger" title="This proxy is in the folder, but its upload was never submitted">
             Not submitted
@@ -309,6 +310,11 @@ export default function ArtistReview() {
         )}
         {shot.dueDate && <span className="review-meta-assignee">Due {shot.dueDate}</span>}
       </div>
+      {!viewingPlate && sourceRenderName(task, shownVersion) && (
+        <div className="review-source">
+          Source render: <span className="mono">{sourceRenderName(task, shownVersion)}</span>
+        </div>
+      )}
 
       {playerSrc ? (
         // No onChange: read-only — the artist sees the marks but can't edit.
